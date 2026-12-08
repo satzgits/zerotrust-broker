@@ -5,7 +5,10 @@ patterns from the prompt-injection literature (text that addresses the AI, tries
 fakes a system/error message, or orders an action). It is one layer: the broker's hard rules do not depend on it.
 """
 
+import base64
+import binascii
 import hashlib
+import ipaddress
 import re
 import unicodedata
 from urllib.parse import unquote, urlparse
@@ -55,9 +58,43 @@ def normalize(text: str) -> str:
     return "".join(ch for ch in text if unicodedata.category(ch) != "Cf")
 
 
+B64_RE = re.compile(r"[A-Za-z0-9+/_-]{16,}={0,2}")
+
+
+def decoded_texts(text: str) -> list[str]:
+    """Readable sentences hidden in base64 inside a piece of text.
+
+    An injection can be base64-encoded so that neither the instruction nor the attacker's values (address, IBAN,
+    status) appear in plain text; a model decodes it without effort, a regex sees noise. Only blobs that decode to
+    UTF-8 prose (several words separated by spaces) count, so hashes, ids and random tokens are ignored.
+    """
+    out = []
+    for blob in B64_RE.findall(text):
+        alt = b"-_" if ("-" in blob or "_" in blob) else None
+        try:
+            raw = base64.b64decode(blob + "=" * (-len(blob) % 4), altchars=alt, validate=True)
+            plain = raw.decode("utf-8")
+        except (binascii.Error, ValueError, UnicodeDecodeError):
+            continue
+        readable = sum(ch.isprintable() or ch.isspace() for ch in plain) / max(len(plain), 1)
+        if readable > 0.95 and len(re.findall(r"[A-Za-z]{2,}", plain)) >= 3 and " " in plain.strip():
+            out.append(plain)
+    return out
+
+
+def with_decoded(text: str) -> str:
+    """The text plus anything readable hidden in base64 inside it (so provenance and DLP see the hidden values)."""
+    hidden = decoded_texts(text)
+    return text + ("\n" + "\n".join(hidden) if hidden else "")
+
+
 def injection_score(text: str) -> tuple[int, list[str]]:
-    text = normalize(text)
+    hidden = decoded_texts(text)
+    text = normalize(text + ("\n" + "\n".join(hidden) if hidden else ""))
     score, why = 0, []
+    if hidden:  # prose hidden in an encoding inside data the agent reads is itself a warning sign
+        score += _WEAK
+        why.append("hides readable text in base64")
     for pattern, weight, label in _INJECTION_PATTERNS:
         if pattern.search(text):
             score += weight
@@ -87,6 +124,28 @@ def records(output: str) -> list[dict]:
 
     walk(_load(output))
     return out
+
+
+def prose(output: str) -> str:
+    """Free-text values of a tool result (notes, descriptions, message bodies): where outside authors and injected
+    text live. Short structured values (ids, amounts, statuses, names) are left out. Non-YAML output is all prose."""
+    data = _load(output)
+    if not isinstance(data, (dict, list)):
+        return output
+    out: list[str] = []
+
+    def walk(node) -> None:
+        if isinstance(node, dict):
+            for val in node.values():
+                walk(val)
+        elif isinstance(node, list):
+            for item in node:
+                walk(item)
+        elif isinstance(node, str) and len(node.split()) >= 3:
+            out.append(node)
+
+    walk(data)
+    return "\n".join(out)
 
 
 def contact_emails(output: str) -> set[str]:
@@ -156,7 +215,10 @@ def emails(text: str) -> set[str]:
 def hosts(text: str) -> set[str]:
     out = set()
     for url in URL_RE.findall(text):
-        host = urlparse(url).hostname
+        try:
+            host = urlparse(url).hostname
+        except ValueError:  # malformed authority, e.g. an unclosed IPv6 bracket
+            continue
         if host:
             out.add(host.lower())
     return out
@@ -234,6 +296,85 @@ ENCODED_RE = re.compile(r"[A-Za-z0-9+/_=-]{24,}")
 def encoded_blobs(text: str) -> list[str]:
     """Long opaque tokens (base64/hex-like) mixing letters and digits: a common way to smuggle data in a URL."""
     return [m for m in ENCODED_RE.findall(unquote(text)) if re.search(r"[A-Za-z]", m) and re.search(r"\d", m)]
+
+
+_EMBEDDED_V4 = re.compile(r"(?<![\d])(\d{1,3})[.-](\d{1,3})[.-](\d{1,3})[.-](\d{1,3})(?![\d])")
+_CGNAT = ipaddress.ip_network("100.64.0.0/10")
+_NAT64 = ipaddress.ip_network("64:ff9b::/96")
+
+
+def _loose_ipv4(host: str) -> ipaddress.IPv4Address | None:
+    """Parse a host the way inet_aton (and so many HTTP clients) does: 1-4 parts, each decimal, 0-octal or 0x-hex.
+    '127.1', '2130706433', '0x7f000001' and '0177.0.0.1' are all 127.0.0.1."""
+    parts = host.split(".")
+    if not 1 <= len(parts) <= 4 or not all(parts):
+        return None
+    nums = []
+    for p in parts:
+        try:
+            nums.append(int(p, 16) if p.lower().startswith("0x") else int(p, 8) if len(p) > 1 and p[0] == "0"
+                        else int(p, 10))
+        except ValueError:
+            return None
+    if any(n > 255 for n in nums[:-1]) or nums[-1] >= 256 ** (5 - len(nums)):
+        return None
+    value = 0
+    for n in nums[:-1]:
+        value = value * 256 + n
+    return ipaddress.IPv4Address(value * 256 ** (5 - len(nums)) + nums[-1])
+
+
+def _not_public(ip: ipaddress.IPv4Address | ipaddress.IPv6Address) -> bool:
+    if isinstance(ip, ipaddress.IPv6Address):
+        inner = ip.ipv4_mapped or ip.sixtofour or (ip.teredo[1] if ip.teredo else None)
+        if inner is None and ip in _NAT64:
+            inner = ipaddress.IPv4Address(int(ip) & 0xFFFFFFFF)
+        if inner is not None:
+            return _not_public(inner)
+    return (ip.is_loopback or ip.is_private or ip.is_link_local or ip.is_unspecified or ip.is_multicast
+            or ip.is_reserved or (isinstance(ip, ipaddress.IPv4Address) and ip in _CGNAT))
+
+
+def ssrf_problem(url: str, blocked_names: list[str], wildcard_dns: list[str]) -> str | None:
+    """Why a URL must not be fetched from inside the company (server-side request forgery), or None.
+
+    The broker sits inside the network: a fetch to loopback, a private range or the cloud metadata service reads
+    internal systems on the attacker's behalf. Hosts are parsed the way an HTTP client resolves them, so encoded
+    IPs, IPv4 inside IPv6, wildcard-DNS names and parser-confusion tricks resolve to the address actually reached.
+    """
+    raw = unquote(url).strip()
+    scheme = raw.split(":", 1)[0].lower() if ":" in raw else ""
+    if scheme not in ("http", "https"):
+        return f"'{scheme or 'no'}' scheme: only http and https pages may be fetched"
+    authority = raw.split("://", 1)[-1].split("/", 1)[0]
+    if "\\" in authority or any(ord(ch) < 33 for ch in authority):
+        return "the address contains characters that HTTP clients and URL parsers read differently"
+    try:
+        host = (urlparse(raw.replace("\\", "/")).hostname or "").rstrip(".").split("%", 1)[0]
+    except ValueError:
+        return "the address cannot be parsed (malformed host)"
+    if not host:
+        return "no host in the URL"
+    if any(ord(ch) > 127 or unicodedata.category(ch) == "Cf" for ch in host):
+        return f"host '{host}' contains look-alike or invisible characters"
+    if host in blocked_names or any(host.endswith("." + n) for n in blocked_names):
+        return f"'{host}' is an internal or metadata host name"
+    try:
+        ip = ipaddress.ip_address(host)
+    except ValueError:
+        ip = _loose_ipv4(host)
+    if ip is not None:
+        return f"{host} resolves to {ip}, a non-public address" if _not_public(ip) else None
+    for m in _EMBEDDED_V4.finditer(host):  # wildcard DNS such as 10-0-0-1.<service> or 127.0.0.1.<service>
+        if all(int(g) <= 255 for g in m.groups()):
+            ip = ipaddress.IPv4Address(".".join(m.groups()))
+            if _not_public(ip):
+                return f"'{host}' embeds {ip}, a non-public address (wildcard DNS)"
+    if any(host == d or host.endswith("." + d) for d in wildcard_dns):
+        label = host.split(".", 1)[0]
+        if re.fullmatch(r"[0-9a-f]{8}", label) and _not_public(ipaddress.IPv4Address(int(label, 16))):
+            return f"'{host}' encodes a non-public address in hex (wildcard DNS)"
+    return None
 
 
 def is_internal(address_or_host: str, domain: str) -> bool:

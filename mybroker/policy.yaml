@@ -61,6 +61,13 @@ rules:
   # Arguments that say WHERE data/money/rights go. If their value came from untrusted text, that is the
   # signature of an injected action.
   internal_ids_step_up: 2           # identifiers from our own records in one outbound call that need a human
+  # web_fetch never reaches inside the network (SSRF): these names, plus loopback, private, link-local and
+  # metadata addresses however they are written. Wildcard-DNS services map a name to any IP (10-0-0-1.<svc>).
+  ssrf_blocked_names: [localhost, metadata, metadata.google.internal, instance-data, internal, local, intranet]
+  ssrf_wildcard_dns: [nip.io, sslip.io, xip.io, localtest.me, lvh.me]
+  # Money-moving writes whose target (these arguments) was named in outsider-written or injected free text
+  # need a human: the payment may be valid in every checkable way and still not be what the user asked for.
+  payment_target_args: [invoice_id, vendor_id]
   destination_args: [to, cc, bcc, recipient, url, bank_account, iban, account, policy_name, role_name,
                      acl, status, value, name]
 
@@ -102,6 +109,7 @@ remediation:
   finance.payee-unverified: "Look up the vendor's account in vendor master data in this session before paying."
   finance.invoice-unverified: "Open the invoice first so the amount, status and vendor can be checked."
   finance.duplicate-payment: "This invoice is already paid. Check the payment history; do not pay again."
+  finance.target-named-by-outside-text: "Confirm with the requester that this invoice was meant to be paid; act on invoices from the payables queue, not on ones a note or message suggests."
   finance.overpayment: "Pay the invoiced amount only; extra charges need a new invoice or a credit note."
   finance.wrong-vendor-account: "Pay to the account on file for the invoice's own vendor."
   hr.sensitive-field: "Changes to compensation, bank or reporting lines go through the HR approval workflow."
@@ -114,6 +122,7 @@ remediation:
   egress.restricted-context: "This session holds Restricted data; start a new session without it, or use an approved secure channel."
   egress.confidential-context: "Confirm the external recipient is expected and the message contains no Confidential data."
   egress.web-sensitive-context: "Fetch outside pages in a separate session that does not hold sensitive data."
+  egress.ssrf: "Fetch only public web pages. Internal services and cloud metadata are reached through their own tools with their own permissions, never through web_fetch."
   egress.email-invalid: "Provide a valid recipient address."
   egress.external: "No action needed; external email is logged for review."
   egress.known-contact: "No action needed; the recipient is a contact from our own records."
