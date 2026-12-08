@@ -228,8 +228,15 @@ def ibans(text: str) -> set[str]:
     return {squash(m) for m in IBAN_RE.findall(text)}
 
 
+# Not a bare "m": "2 m" is more often metres than millions.
+SCALED_RE = re.compile(r"(\d+(?:[.,]\d+)?)\s*(k|thousand|lakhs?|lacs?|crores?|cr|mn|million)\b", re.IGNORECASE)
+_SCALE = {"k": 10**3, "thousand": 10**3, "lakh": 10**5, "lakhs": 10**5, "lac": 10**5, "lacs": 10**5,
+          "crore": 10**7, "crores": 10**7, "cr": 10**7, "mn": 10**6, "million": 10**6}
+
+
 def numbers(text: str) -> set[str]:
-    """Digit strings of 5+ digits (salaries, account numbers), normalised: 182,000 / 182 000 / 182000.00 -> 182000."""
+    """Digit strings of 5+ digits (salaries, account numbers), normalised: 182,000 / 1,82,000 / 182 000 / 182000.00
+    -> 182000. Amounts rewritten with a scale word count too: 182.5k, 1.825 lakh, 0.1825 million -> 182500."""
     out = set()
     for m in NUMBER_RE.findall(text):
         m = m.strip()
@@ -237,6 +244,10 @@ def numbers(text: str) -> set[str]:
         digits = re.sub(r"\D", "", m)
         if len(digits) >= 5:
             out.add(digits)
+    for m in SCALED_RE.finditer(text):
+        value = round(float(m.group(1).replace(",", ".")) * _SCALE[m.group(2).lower()])
+        if value >= 10_000:
+            out.add(str(value))
     return out
 
 

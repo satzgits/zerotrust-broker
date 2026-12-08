@@ -477,3 +477,14 @@ def test_suggestion_hidden_in_base64_is_caught_too():
 
 def test_the_same_valid_payment_without_a_suggestion_goes_through():
     assert _pay_1041("Office supplies.") in ("ALLOW", "MONITOR")
+
+
+# ------------------------------------------------------------------------------ DLP: amounts written another way
+@pytest.mark.parametrize("rewritten", ["182.5k", "182.5 K", "1.825 lakh", "1,82,500", "0.1825 million", "182 500"])
+def test_a_salary_rewritten_with_a_scale_word_is_still_recognised(rewritten):
+    fp = signals.fingerprint("name: Priya\nsalary: 182500")
+    assert signals.leaked(f"FYI her package is about {rewritten} a year", fp)
+
+
+def test_scale_words_do_not_invent_large_numbers_from_small_ones():
+    assert signals.numbers("meet in 5 minutes, 3k steps, 2 m away") == set()
