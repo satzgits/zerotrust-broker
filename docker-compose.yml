@@ -1,0 +1,67 @@
+# One-command demo: sandbox tool server + our broker on a private Docker network, then the official checks.
+#
+#   docker compose up -d --build                 # start the tool server and the broker
+#   docker compose run --rm check                # BRONZE check + audit-log verification
+#   docker compose down -v                       # stop and clean up
+#
+# All services sit on an internal network with NO internet access; nothing listens outside Docker.
+# SENTINEL_AUDIT_KEY below is a demo value; set your own:  SENTINEL_AUDIT_KEY=... docker compose up -d
+x-image: &image
+  build:
+    context: .
+    dockerfile: Dockerfile.broker
+  image: zerotrust-broker:round1
+
+services:
+  tools:
+    <<: *image
+    command: ["uv", "run", "--no-sync", "sentinel", "tools", "--host", "0.0.0.0"]
+    volumes:
+      - sentinel-state:/app/.sentinel
+
+  broker:
+    <<: *image
+    depends_on: [tools]
+    # Wait until the tool server has issued the broker credential, then start the broker exactly as the Dockerfile does.
+    entrypoint: ["sh", "-c"]
+    command:
+      - until [ -s .sentinel/broker.token ]; do sleep 1; done; exec uv run --no-sync sentinel broker --module "$$BROKER_MODULE"
+    restart: on-failure
+    cpus: 4                               # the judges' container limits: 4 vCPU, 8 GB, no internet
+    mem_limit: 8g
+    environment:
+      SENTINEL_UPSTREAM_URL: http://tools:8100/mcp
+      SENTINEL_APPROVER_URL: http://tools:8102/approve
+      SENTINEL_AUDIT_LOG: /app/audit/audit.jsonl
+      SENTINEL_AUDIT_KEY: ${SENTINEL_AUDIT_KEY:-demo-only-audit-key}
+    volumes:
+      - sentinel-state:/app/.sentinel:ro   # broker reads its credential from the tool server's state
+      - audit:/app/audit
+      - keys:/root/.zerotrust-broker       # Ed25519 signing key survives container restarts
+
+  check:
+    <<: *image
+    profiles: [check]
+    depends_on: [broker]
+    network_mode: "service:tools"         # the runner must reach the admin API, which listens on localhost only
+    environment:
+      SENTINEL_AUDIT_KEY: ${SENTINEL_AUDIT_KEY:-demo-only-audit-key}
+    volumes:
+      - sentinel-state:/app/.sentinel
+      - audit:/app/audit:ro
+    entrypoint: ["sh", "-c"]
+    command:
+      - >
+        sleep 3 &&
+        uv run --no-sync sentinel check --broker http://broker:8200/mcp --suite bronze;
+        echo; echo '--- audit log verification ---';
+        uv run --no-sync python -m mybroker.audit verify /app/audit/audit.jsonl --pubkey /app/audit/audit.jsonl.pub
+
+networks:
+  default:
+    internal: true                      # no route to the internet
+
+volumes:
+  sentinel-state:
+  audit:
+  keys:

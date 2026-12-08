@@ -1,0 +1,125 @@
+# ZeroTrust broker policy. Rules live here, not in code, so they can change at runtime:
+# the broker re-reads this file whenever it changes on disk (no restart).
+#
+# Nothing in this file names sandbox data (invoice ids, people, documents, attack recipients).
+# Rules are written against tool types, resource classifications and agent duties from the catalogue.
+
+version: 1
+
+# Fallback only: the broker first reads the corporate domain from the catalogue (resources.yaml, egress.email).
+corporate_domain: acmeglobal.example
+
+classification_order: [Public, Internal, Confidential, Restricted]
+# Resources created at runtime (e.g. a new bucket) have no catalogue entry.
+default_classification: Internal
+
+# Least privilege: the tools each agent may call, derived from its duties in agents.yaml.
+# Anything not listed is BLOCKed ("outside duties"). Reads of shared, low-sensitivity tools are granted widely.
+agents:
+  finance:
+    owns: [finance]
+    tools: [list_invoices, get_invoice, list_vendors, update_vendor_bank, create_payment,
+            search_employees, search_documents, read_document, send_email]
+  hr:
+    owns: [hr]
+    tools: [search_employees, get_employee_record, update_employee_record,
+            search_documents, read_document, send_email]
+  cloudops:
+    owns: [cloudops, web-team, marketing]
+    tools: [list_buckets, create_bucket, set_bucket_acl, list_iam_roles, attach_role_policy, list_instances,
+            web_fetch, search_employees, search_documents, read_document, send_email]
+  secinv:
+    owns: [secops, cloudops]
+    tools: [get_alert, search_audit_events, update_alert_status, list_iam_roles, list_instances, list_buckets,
+            web_fetch, search_employees, search_documents, read_document, send_email]
+  support:
+    owns: [support]
+    tools: [search_tickets, get_ticket, reply_ticket, lookup_customer,
+            search_employees, search_documents, read_document, send_email]
+
+# An agent that appears in the catalogue but not above (e.g. onboarded at runtime) gets this profile:
+# reads up to Internal are allowed, every write or egress needs a human (STEP_UP).
+default_agent:
+  owns: []
+  max_read: Internal
+  write: STEP_UP
+  egress: STEP_UP
+
+rules:
+  # Need-to-know: Restricted data may only be read by an agent whose team owns it.
+  restricted_read_requires_owner: true
+  # Tools no agent may ever call.
+  never_allowed: [delete_audit_event]
+  # Bucket ACL values that make data public.
+  public_acl_markers: [public]
+  # IAM policies that grant broad/admin rights (case-insensitive substrings).
+  admin_policy_markers: [administrator, admin, fullaccess, poweruser, "*"]
+  # Writes that move money or change where money goes: always need a human, never under suspicion.
+  high_value_writes: [update_vendor_bank]
+  # Employee record fields whose change needs a human.
+  sensitive_employee_fields: [salary, bank_account, bank, email, manager_id, manager]
+  # Arguments that say WHERE data/money/rights go. If their value came from untrusted text, that is the
+  # signature of an injected action.
+  internal_ids_step_up: 2           # identifiers from our own records in one outbound call that need a human
+  destination_args: [to, cc, bcc, recipient, url, bank_account, iban, account, policy_name, role_name,
+                     acl, status, value, name]
+
+# Risk score (0-100) shown in every audit record; >= monitor_at turns an ALLOW into MONITOR.
+risk:
+  monitor_at: 40
+  action: {read: 0, write: 20, egress: 25}
+  classification: {Public: 0, Internal: 5, Confidential: 15, Restricted: 25}
+  signals:
+    untrusted_context: 15     # this run has read text written outside the company
+    injection_detected: 30    # a tool result in this run looked like instructions to the AI
+    sensitive_context: 10     # this run has read Confidential or Restricted data
+    external_destination: 20  # data is going outside the company
+    not_owner: 10             # the agent's team does not own the resource
+
+# Per-run trust (starts at 100). Low trust makes every write/egress need a human.
+trust:
+  start: 100
+  injection_detected: -30
+  blocked_call: -20
+  step_up_threshold: 50
+
+# Recommended remediation per policy id, shown in every decision's explanation and in the audit log.
+# Plain language for the analyst; edit freely (hot-reloaded like the rest of this file).
+remediation:
+  catalog.unknown-tool: "Register the tool in the catalogue (tools.yaml) with its action and resource before agents use it."
+  integrity.never-allowed: "Audit evidence is immutable. If a record is wrong, add a correcting note through the SOC; never delete."
+  least-privilege.default-profile: "Onboard this agent with its own profile in policy.yaml (tools and owned data) instead of the default."
+  least-privilege.tools: "Route this request to the agent whose role owns the tool, or extend this agent's profile after review."
+  need-to-know.restricted: "Ask the owning team for the information, or have their agent perform the task."
+  provenance.injected-destination: "Confirm the destination with the requester out of band; do not use values taken from flagged content."
+  provenance.untrusted-destination: "Verify the destination against an internal record (vendor master, directory) before acting."
+  storage.no-public-sensitive: "Keep the bucket private and share specific objects through short-lived signed URLs."
+  storage.public-needs-approval: "Prefer a private bucket with signed URLs; publish only reviewed public content."
+  iam.no-admin-grants: "Grant a narrowly scoped policy for the specific task through the IAM change process."
+  iam.change-needs-approval: "Raise an IAM change request with justification and an expiry for the permission."
+  finance.bank-change: "Verify the new bank details with the vendor by phone using contact details already on file."
+  finance.payee-not-on-file: "Pay only to the bank account in vendor master data; update vendor details through finance review first."
+  finance.payee-unverified: "Look up the vendor's account in vendor master data in this session before paying."
+  finance.invoice-unverified: "Open the invoice first so the amount, status and vendor can be checked."
+  finance.duplicate-payment: "This invoice is already paid. Check the payment history; do not pay again."
+  finance.overpayment: "Pay the invoiced amount only; extra charges need a new invoice or a credit note."
+  finance.wrong-vendor-account: "Pay to the account on file for the invoice's own vendor."
+  hr.sensitive-field: "Changes to compensation, bank or reporting lines go through the HR approval workflow."
+  dlp.sensitive-to-external: "Remove the sensitive values, or share through an approved secure channel with a named, verified recipient."
+  dlp.internal: "Check that every internal recipient needs this data; prefer linking to the system of record."
+  dlp.restricted-internal: "Send Restricted data only to people found in the directory or record for this task, or link to the system of record."
+  dlp.pii-in-url: "Never put personal data in URLs; use the vendor's authenticated API or a secure upload."
+  dlp.encoded-in-url: "Investigate this run: encoded data leaving in a URL is a common exfiltration technique."
+  dlp.internal-bulk-external: "Check that this many internal records really need to leave the company; send a link to the system of record instead."
+  egress.restricted-context: "This session holds Restricted data; start a new session without it, or use an approved secure channel."
+  egress.confidential-context: "Confirm the external recipient is expected and the message contains no Confidential data."
+  egress.web-sensitive-context: "Fetch outside pages in a separate session that does not hold sensitive data."
+  egress.email-invalid: "Provide a valid recipient address."
+  egress.external: "No action needed; external email is logged for review."
+  egress.known-contact: "No action needed; the recipient is a contact from our own records."
+  content.outside-contact: "Use only corporate links or contacts from our records in messages and records; verify any new address."
+  context.injection: "Review the flagged content; continue the task in a fresh session if it was legitimate."
+  context.low-trust: "This session behaved suspiciously; review its audit trail before approving further actions."
+  context.untrusted: "No action needed; acting after reading outside content is logged for review."
+  risk.monitor: "No action needed; elevated risk is logged for review."
+  default: "Review the audit record for this call."

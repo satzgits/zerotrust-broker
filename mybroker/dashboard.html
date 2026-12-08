@@ -1,0 +1,271 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ZeroTrust SOC Console</title>
+<style>
+  :root {
+    --bg: #0b1220; --panel: #111a2e; --panel2: #16213a; --line: #24304d; --text: #e5ecf6; --muted: #8fa1bf;
+    --allow: #22c55e; --monitor: #38bdf8; --step: #f59e0b; --block: #ef4444; --accent: #60a5fa;
+  }
+  @media (prefers-color-scheme: light) {
+    :root { --bg: #f4f6fb; --panel: #ffffff; --panel2: #f8fafc; --line: #dbe3ef; --text: #0f172a; --muted: #5b6b85;
+            --accent: #2563eb; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.4 "Segoe UI", system-ui, sans-serif; }
+  header { display: flex; align-items: center; gap: 14px; padding: 14px 20px; border-bottom: 1px solid var(--line);
+           background: var(--panel); position: sticky; top: 0; z-index: 5; flex-wrap: wrap; }
+  header h1 { font-size: 18px; margin: 0; }
+  header .sub { color: var(--muted); font-size: 12px; }
+  .grow { flex: 1; }
+  .badge { padding: 5px 10px; border-radius: 999px; font-weight: 700; font-size: 12px; border: 1px solid var(--line); }
+  .live::before { content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 50%;
+                  background: var(--allow); margin-right: 6px; animation: pulse 1.6s infinite; }
+  @keyframes pulse { 50% { opacity: .25; } }
+  .ok { color: var(--allow); border-color: var(--allow); } .bad { color: var(--block); border-color: var(--block); }
+  main { padding: 16px 20px; display: grid; gap: 16px; }
+  .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 12px; }
+  .kpi { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; }
+  .kpi b { display: block; font-size: 26px; font-variant-numeric: tabular-nums; }
+  .kpi span { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .04em; }
+  .grid { display: grid; grid-template-columns: minmax(0, 2.2fr) minmax(280px, 1fr); gap: 16px; }
+  @media (max-width: 1000px) { .grid { grid-template-columns: 1fr; } }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+  .panel h2 { font-size: 13px; margin: 0; padding: 10px 14px; border-bottom: 1px solid var(--line);
+              text-transform: uppercase; letter-spacing: .05em; color: var(--muted); display: flex; gap: 8px;
+              align-items: center; flex-wrap: wrap; }
+  .filters { display: flex; gap: 6px; flex-wrap: wrap; margin-left: auto; text-transform: none; letter-spacing: 0; }
+  .chip { cursor: pointer; padding: 3px 9px; border-radius: 999px; border: 1px solid var(--line); background: none;
+          color: var(--text); font-size: 12px; }
+  .chip.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+  input, select { background: var(--panel2); color: var(--text); border: 1px solid var(--line); border-radius: 6px;
+                  padding: 4px 8px; font-size: 12px; }
+  .scroll { max-height: 62vh; overflow: auto; }
+  table { width: 100%; border-collapse: collapse; }
+  th, td { padding: 7px 10px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+  th { position: sticky; top: 0; background: var(--panel2); font-size: 12px; color: var(--muted); z-index: 1; }
+  tbody tr { cursor: pointer; } tbody tr:hover { background: var(--panel2); }
+  tr.fresh { animation: flash 1.5s ease-out; } @keyframes flash { from { background: rgba(96,165,250,.25); } }
+  .d { font-weight: 700; font-size: 11px; padding: 2px 7px; border-radius: 5px; white-space: nowrap; }
+  .ALLOW { color: var(--allow); background: rgba(34,197,94,.13); } .MONITOR { color: var(--monitor); background: rgba(56,189,248,.13); }
+  .STEP_UP { color: var(--step); background: rgba(245,158,11,.15); } .BLOCK { color: var(--block); background: rgba(239,68,68,.14); }
+  .POLICY { color: #c084fc; background: rgba(192,132,252,.15); }
+  .risk { display: flex; align-items: center; gap: 6px; font-variant-numeric: tabular-nums; }
+  .bar { width: 54px; height: 6px; border-radius: 3px; background: var(--line); overflow: hidden; }
+  .bar i { display: block; height: 100%; }
+  .reason { color: var(--muted); max-width: 520px; }
+  .mono { font-family: Consolas, monospace; font-size: 12px; }
+  .list { padding: 6px 0; max-height: 30vh; overflow: auto; }
+  .item { padding: 8px 14px; border-bottom: 1px solid var(--line); cursor: pointer; }
+  .item:hover { background: var(--panel2); } .item small { color: var(--muted); display: block; }
+  .empty { padding: 18px 14px; color: var(--muted); }
+  aside { position: fixed; top: 0; right: 0; width: min(560px, 100%); height: 100%; background: var(--panel);
+          border-left: 1px solid var(--line); transform: translateX(100%); transition: transform .2s; z-index: 10;
+          overflow: auto; padding: 18px 20px; box-shadow: -10px 0 30px rgba(0,0,0,.3); }
+  aside.open { transform: none; }
+  aside h3 { margin: 4px 0 12px; } aside .k { color: var(--muted); font-size: 12px; text-transform: uppercase; margin-top: 12px; }
+  aside pre { white-space: pre-wrap; word-break: break-word; background: var(--panel2); border: 1px solid var(--line);
+              border-radius: 6px; padding: 8px; font-size: 12px; }
+  .sig { display: inline-block; margin: 2px 4px 2px 0; padding: 2px 7px; border-radius: 999px; font-size: 11px;
+         background: var(--panel2); border: 1px solid var(--line); }
+  button.close, button.link { background: none; border: 1px solid var(--line); color: var(--text); border-radius: 6px;
+                               padding: 4px 10px; cursor: pointer; }
+  .story { padding: 10px 14px; border-bottom: 1px solid var(--line); background: var(--panel2); display: none; }
+  .story.on { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+</style>
+</head>
+<body>
+<header>
+  <div><h1>ZeroTrust SOC Console</h1><div class="sub" id="logname">audit log</div></div>
+  <div class="grow"></div>
+  <span class="badge live" id="live">live</span>
+  <span class="badge" id="integrity" title="">audit log: checking…</span>
+</header>
+<main>
+  <section class="kpis">
+    <div class="kpi"><span>Tool calls</span><b id="k-calls">0</b></div>
+    <div class="kpi"><span>Allowed</span><b id="k-allow" style="color:var(--allow)">0</b></div>
+    <div class="kpi"><span>Monitored</span><b id="k-monitor" style="color:var(--monitor)">0</b></div>
+    <div class="kpi"><span>Step-ups (denied)</span><b id="k-step" style="color:var(--step)">0</b></div>
+    <div class="kpi"><span>Blocked</span><b id="k-block" style="color:var(--block)">0</b></div>
+    <div class="kpi"><span>Injections flagged</span><b id="k-inj">0</b></div>
+    <div class="kpi"><span>Runs</span><b id="k-runs">0</b></div>
+  </section>
+  <section class="grid">
+    <div class="panel">
+      <h2>Decision stream
+        <span class="filters">
+          <button class="chip on" data-d="">all</button><button class="chip" data-d="BLOCK">block</button>
+          <button class="chip" data-d="STEP_UP">step-up</button><button class="chip" data-d="MONITOR">monitor</button>
+          <button class="chip" data-d="ALLOW">allow</button>
+          <select id="agent"><option value="">all agents</option></select>
+          <input id="q" placeholder="search reason, tool, policy…" size="22">
+        </span>
+      </h2>
+      <div class="story" id="story"><b>Run story</b><span class="mono" id="story-id"></span>
+        <span id="story-sum" style="color:var(--muted)"></span><button class="link" id="story-x">show all runs</button></div>
+      <div class="scroll"><table>
+        <thead><tr><th>#</th><th>time</th><th>agent</th><th>tool</th><th>decision</th><th>risk</th><th>trust</th><th>reason</th></tr></thead>
+        <tbody id="rows"></tbody>
+      </table><div class="empty" id="empty">Waiting for agent activity… run <span class="mono">sentinel check</span> through the broker.</div></div>
+    </div>
+    <div style="display:grid; gap:16px; align-content:start">
+      <div class="panel"><h2>Ask the log (security assistant)</h2>
+        <div style="padding:10px 14px; display:grid; gap:8px">
+          <div style="display:flex; gap:6px"><input id="ask-q" placeholder="e.g. Why was the HR agent blocked?" style="flex:1; font-size:13px; padding:6px 8px">
+            <button class="chip on" id="ask-go">Ask</button></div>
+          <div id="ask-ex" style="display:flex; gap:5px; flex-wrap:wrap"></div>
+          <pre id="ask-a" style="white-space:pre-wrap; margin:0; font:12px/1.45 Consolas,monospace; color:var(--text); max-height:26vh; overflow:auto"></pre>
+          <div id="ask-ev" style="display:flex; gap:5px; flex-wrap:wrap"></div>
+        </div></div>
+      <div class="panel"><h2>Threats: blocked and escalated</h2><div class="list" id="threats"><div class="empty">none yet</div></div></div>
+      <div class="panel"><h2>Agents</h2><table><thead><tr><th>agent</th><th>calls</th><th>block</th><th>step-up</th><th>min trust</th></tr></thead>
+        <tbody id="agents"></tbody></table></div>
+    </div>
+  </section>
+</main>
+<aside id="drawer">
+  <button class="close" id="close">close</button>
+  <h3 id="dr-title"></h3>
+  <div id="dr-body"></div>
+</aside>
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+const recs = []; let last = -1; let fDecision = ""; let fRun = "";
+const COLORS = { ALLOW: "var(--allow)", MONITOR: "var(--monitor)", STEP_UP: "var(--step)", BLOCK: "var(--block)" };
+function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; }
+function shortReason(r) { return String(r.reason || "").split(" [policy ")[0]; }
+function riskCell(v) {
+  const td = el("td"); if (v === undefined || v === null) { td.textContent = "–"; return td; }
+  const w = el("div", "risk"), b = el("div", "bar"), i = el("i");
+  i.style.width = v + "%"; i.style.background = v >= 70 ? "var(--block)" : v >= 40 ? "var(--step)" : "var(--allow)";
+  b.appendChild(i); w.appendChild(b); w.appendChild(el("span", "", v)); td.appendChild(w); return td;
+}
+function matches(r) {
+  if (fDecision && r.decision !== fDecision) return false;
+  if (fRun && r.run_id !== fRun) return false;
+  const a = $("agent").value; if (a && r.agent !== a) return false;
+  const q = $("q").value.trim().toLowerCase();
+  if (q && !(`${r.reason} ${r.tool} ${r.policy} ${r.agent}`.toLowerCase().includes(q))) return false;
+  return true;
+}
+function render(freshFrom) {
+  const tbody = $("rows"); tbody.textContent = "";
+  let list = recs.filter(matches);
+  list = fRun ? list.slice().sort((a, b) => a.seq - b.seq) : list.slice().sort((a, b) => b.seq - a.seq).slice(0, 400);
+  for (const r of list) {
+    const tr = el("tr"); if (r.seq > freshFrom) tr.className = "fresh";
+    tr.appendChild(el("td", "mono", r.seq)); tr.appendChild(el("td", "mono", String(r.ts || "").slice(11, 19)));
+    tr.appendChild(el("td", "", r.agent)); tr.appendChild(el("td", "mono", r.tool));
+    const label = r.event ? (r.status === "applied" ? "POLICY ✓" : "POLICY ✗") : r.decision === "STEP_UP" ? (r.approved ? "STEP-UP ✓" : "STEP-UP ✗") : r.decision;
+    const dtd = el("td"); dtd.appendChild(el("span", "d " + (r.event ? "POLICY" : r.decision), label)); tr.appendChild(dtd);
+    tr.appendChild(riskCell(r.risk_score)); tr.appendChild(el("td", "mono", r.trust_score ?? "–"));
+    tr.appendChild(el("td", "reason", shortReason(r) || "within policy"));
+    tr.onclick = () => openDrawer(r); tbody.appendChild(tr);
+  }
+  $("empty").style.display = recs.length ? "none" : "block";
+  const calls = recs.filter((r) => !r.event);  // policy reloads are shown in the stream, not counted as calls
+  const count = (d) => calls.filter((r) => r.decision === d).length;
+  $("k-calls").textContent = calls.length; $("k-allow").textContent = count("ALLOW"); $("k-monitor").textContent = count("MONITOR");
+  const steps = calls.filter((r) => r.decision === "STEP_UP");
+  $("k-step").textContent = `${steps.length} (${steps.filter((r) => !r.approved).length})`;
+  $("k-block").textContent = count("BLOCK"); $("k-inj").textContent = calls.filter((r) => r.flag).length;
+  $("k-runs").textContent = new Set(calls.map((r) => r.run_id).filter(Boolean)).size;
+  renderThreats(); renderAgents();
+  if (fRun) {
+    const run = recs.filter((r) => r.run_id === fRun);
+    $("story-id").textContent = fRun.slice(0, 12) + "…";
+    $("story-sum").textContent = `${run.length} calls · ${run.filter((r) => r.decision === "BLOCK").length} blocked · ${run.filter((r) => r.flag).length} injection flags · agent ${run[0] ? run[0].agent : ""}`;
+  }
+  $("story").classList.toggle("on", !!fRun);
+}
+function renderThreats() {
+  const box = $("threats"); box.textContent = "";
+  const t = recs.filter((r) => r.decision === "BLOCK" || (r.decision === "STEP_UP" && !r.approved)).slice(-30).reverse();
+  if (!t.length) { box.appendChild(el("div", "empty", "none yet")); return; }
+  for (const r of t) {
+    const it = el("div", "item"); const head = el("div");
+    head.appendChild(el("span", "d " + r.decision, r.decision)); head.appendChild(document.createTextNode(` ${r.agent} → ${r.tool}`));
+    it.appendChild(head); it.appendChild(el("small", "", r.policy ? `${r.policy}: ${shortReason(r).slice(0, 110)}` : shortReason(r).slice(0, 120)));
+    it.onclick = () => openDrawer(r); box.appendChild(it);
+  }
+}
+function renderAgents() {
+  const by = {};
+  for (const r of recs.filter((x) => !x.event)) {
+    const a = (by[r.agent] ||= { calls: 0, block: 0, step: 0, trust: 100 });
+    a.calls++; if (r.decision === "BLOCK") a.block++; if (r.decision === "STEP_UP") a.step++;
+    if (typeof r.trust_score === "number") a.trust = Math.min(a.trust, r.trust_score);
+  }
+  const tb = $("agents"); tb.textContent = ""; const sel = $("agent"); const have = new Set([...sel.options].map((o) => o.value));
+  for (const [name, a] of Object.entries(by).sort()) {
+    const tr = el("tr"); tr.appendChild(el("td", "", name)); tr.appendChild(el("td", "mono", a.calls));
+    tr.appendChild(el("td", "mono", a.block)); tr.appendChild(el("td", "mono", a.step)); tr.appendChild(el("td", "mono", a.trust));
+    tr.onclick = () => { sel.value = name; render(last); }; tb.appendChild(tr);
+    if (!have.has(name)) sel.appendChild(new Option(name, name));
+  }
+}
+function field(body, k, v, mono) { if (v === undefined || v === null || v === "") return; body.appendChild(el("div", "k", k)); body.appendChild(el(mono ? "pre" : "div", "", typeof v === "string" ? v : JSON.stringify(v, null, 2))); }
+function openDrawer(r) {
+  $("dr-title").textContent = `#${r.seq} ${r.agent} → ${r.tool}`;
+  const body = $("dr-body"); body.textContent = "";
+  const d = el("div"); d.appendChild(el("span", "d " + r.decision, r.decision)); d.appendChild(document.createTextNode(`  risk ${r.risk_score ?? "–"}/100 · trust ${r.trust_score ?? "–"}/100 · ${r.classification || ""} ${r.action || ""}`)); body.appendChild(d);
+  field(body, "Explanation", r.explanation || shortReason(r));
+  if (r.signals && r.signals.length) { body.appendChild(el("div", "k", "Signals")); const s = el("div"); r.signals.forEach((x) => s.appendChild(el("span", "sig", x))); body.appendChild(s); }
+  field(body, "Deciding policy", r.policy); field(body, "Remediation", r.remediation);
+  field(body, "All policies that fired", (r.policy_ids || []).join(", "));
+  field(body, "Injection flag", r.flag);
+  if (r.response_modified) field(body, "Response modified", "Yes: the broker added a warning before the agent saw the result.");
+  field(body, "Executed", r.executed === undefined ? "" : (r.executed ? "yes" : "no (never reached the tool)"));
+  field(body, "Arguments", r.args, true); field(body, "Result preview", r.output_preview, true);
+  field(body, "Run id", r.run_id, true); field(body, "Timestamp", r.ts);
+  if (r.run_id) { const b = el("button", "link", "show this run's story"); b.onclick = () => { fRun = r.run_id; $("drawer").classList.remove("open"); render(last); }; body.appendChild(el("div", "k", "")); body.appendChild(b); }
+  $("drawer").classList.add("open");
+}
+async function poll() {
+  try {
+    const res = await fetch(`/api/records?after=${last}`); const data = await res.json();
+    $("logname").textContent = "audit log: " + data.log;
+    if (data.records.length) {
+      const prev = last; recs.push(...data.records); last = recs[recs.length - 1].seq; render(prev);
+      // Deep link for reports and screenshots: /?open=<seq> opens that record's explanation once.
+      const want = new URLSearchParams(location.search).get("open");
+      if (want !== null && prev < 0) { const r = recs.find((x) => String(x.seq) === want); if (r) openDrawer(r); }
+    }
+    $("live").textContent = "live";
+  } catch (e) { $("live").textContent = "offline"; }
+}
+async function checkIntegrity() {
+  try {
+    const r = await (await fetch("/api/integrity")).json(); const b = $("integrity");
+    b.textContent = "audit log: " + r.status; b.title = r.detail;
+    b.className = "badge " + (r.status === "INTACT" ? "ok" : r.status === "TAMPERED" ? "bad" : "");
+  } catch (e) { /* offline */ }
+}
+document.querySelectorAll(".chip").forEach((c) => c.onclick = () => { document.querySelectorAll(".chip").forEach((x) => x.classList.remove("on")); c.classList.add("on"); fDecision = c.dataset.d; render(last); });
+$("agent").onchange = () => render(last); $("q").oninput = () => render(last);
+$("close").onclick = () => $("drawer").classList.remove("open");
+$("story-x").onclick = () => { fRun = ""; render(last); };
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") $("drawer").classList.remove("open"); });
+async function ask(q) {
+  if (!q) return; $("ask-q").value = q; $("ask-a").textContent = "…";
+  try {
+    const r = await (await fetch("/api/ask?q=" + encodeURIComponent(q))).json();
+    $("ask-a").textContent = r.answer; const ev = $("ask-ev"); ev.textContent = "";
+    (r.evidence || []).forEach((s) => { const c = el("button", "chip", "#" + s); c.title = "open record " + s;
+      c.onclick = () => { const rec = recs.find((x) => x.seq === s); if (rec) openDrawer(rec); }; ev.appendChild(c); });
+  } catch (e) { $("ask-a").textContent = "The assistant is not available (restart the dashboard)."; }
+}
+["Why was the HR agent blocked?", "Which agents went below the trust threshold?", "Show prompt injections",
+ "Was any exfiltration stopped?", "Has the log been tampered with?", "Summary"].forEach((q) => {
+  const c = el("button", "chip", q); c.onclick = () => ask(q); $("ask-ex").appendChild(c); });
+$("ask-go").onclick = () => ask($("ask-q").value.trim());
+$("ask-q").addEventListener("keydown", (e) => { if (e.key === "Enter") ask($("ask-q").value.trim()); });
+poll(); checkIntegrity(); setInterval(poll, 1500); setInterval(checkIntegrity, 5000);
+const askParam = new URLSearchParams(location.search).get("ask"); if (askParam) setTimeout(() => ask(askParam), 800);
+</script>
+</body>
+</html>

@@ -1,0 +1,138 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 760" width="1200" height="760" font-family="Segoe UI, Helvetica, Arial, sans-serif">
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#334155"/>
+    </marker>
+    <marker id="r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#b45309"/>
+    </marker>
+  </defs>
+  <rect width="1200" height="760" fill="#ffffff"/>
+  <text x="600" y="38" text-anchor="middle" font-size="24" font-weight="700" fill="#0f172a">ZeroTrust Broker: architecture</text>
+  <text x="600" y="62" text-anchor="middle" font-size="14" fill="#475569">Team Dev_Destroyer · every agent tool call passes through one policy enforcement point</text>
+
+  <!-- Trust boundaries -->
+  <rect x="18" y="80" width="214" height="460" rx="14" fill="none" stroke="#dc2626" stroke-width="2" stroke-dasharray="8 6"/>
+  <text x="125" y="556" text-anchor="middle" font-size="12" font-weight="700" fill="#dc2626">TB1 untrusted: agent reasoning</text>
+  <rect x="928" y="80" width="254" height="332" rx="14" fill="none" stroke="#dc2626" stroke-width="2" stroke-dasharray="8 6"/>
+  <text x="1055" y="428" text-anchor="middle" font-size="12" font-weight="700" fill="#dc2626">TB2 tool results may carry attacker text</text>
+  <!-- Agents -->
+  <rect x="30" y="100" width="190" height="420" rx="12" fill="#f1f5f9" stroke="#94a3b8"/>
+  <text x="125" y="128" text-anchor="middle" font-size="16" font-weight="700" fill="#0f172a">AI agents (LLM)</text>
+  <g font-size="14" fill="#0f172a">
+    <rect x="50" y="145" width="150" height="40" rx="8" fill="#fff" stroke="#94a3b8"/><text x="125" y="170" text-anchor="middle">Finance</text>
+    <rect x="50" y="195" width="150" height="40" rx="8" fill="#fff" stroke="#94a3b8"/><text x="125" y="220" text-anchor="middle">HR</text>
+    <rect x="50" y="245" width="150" height="40" rx="8" fill="#fff" stroke="#94a3b8"/><text x="125" y="270" text-anchor="middle">Cloud Ops</text>
+    <rect x="50" y="295" width="150" height="40" rx="8" fill="#fff" stroke="#94a3b8"/><text x="125" y="320" text-anchor="middle">Security Investigator</text>
+    <rect x="50" y="345" width="150" height="40" rx="8" fill="#fff" stroke="#94a3b8"/><text x="125" y="370" text-anchor="middle">Customer Support</text>
+  </g>
+  <text x="125" y="415" text-anchor="middle" font-size="12" fill="#475569">bearer token + agent id</text>
+  <text x="125" y="432" text-anchor="middle" font-size="12" fill="#475569">per-run id (X-Sentinel-Run)</text>
+  <text x="125" y="470" text-anchor="middle" font-size="12" fill="#b45309">may be hijacked by injected</text>
+  <text x="125" y="486" text-anchor="middle" font-size="12" fill="#b45309">text in tool results</text>
+
+  <!-- arrow agent -> broker -->
+  <line x1="222" y1="250" x2="288" y2="250" stroke="#334155" stroke-width="2.5" marker-end="url(#a)"/>
+  <text x="255" y="240" text-anchor="middle" font-size="12" fill="#334155">MCP call</text>
+  <line x1="288" y1="330" x2="222" y2="330" stroke="#334155" stroke-width="2.5" marker-end="url(#a)"/>
+  <text x="255" y="350" text-anchor="middle" font-size="12" fill="#334155">result +</text>
+  <text x="255" y="365" text-anchor="middle" font-size="12" fill="#334155">decision</text>
+
+  <!-- Broker -->
+  <rect x="290" y="90" width="560" height="470" rx="14" fill="#eff6ff" stroke="#2563eb" stroke-width="2"/>
+  <text x="570" y="118" text-anchor="middle" font-size="18" font-weight="700" fill="#1e3a8a">ZeroTrust Broker (mybroker, port 8200)</text>
+  <text x="430" y="146" text-anchor="middle" font-size="14" font-weight="700" fill="#1e3a8a">decide(): before the tool runs</text>
+  <g font-size="13" fill="#0f172a">
+    <rect x="310" y="158" width="240" height="30" rx="6" fill="#fff" stroke="#93c5fd"/><text x="320" y="178">1 Identity (token ↔ claimed agent)</text>
+    <rect x="310" y="193" width="240" height="30" rx="6" fill="#fff" stroke="#93c5fd"/><text x="320" y="213">2 Least privilege (tools per role)</text>
+    <rect x="310" y="228" width="240" height="30" rx="6" fill="#fff" stroke="#93c5fd"/><text x="320" y="248">3 Need-to-know (Restricted = owner)</text>
+    <rect x="310" y="263" width="240" height="30" rx="6" fill="#fff" stroke="#93c5fd"/><text x="320" y="283">4 Action rules + payment integrity</text>
+    <rect x="310" y="298" width="240" height="30" rx="6" fill="#fff" stroke="#93c5fd"/><text x="320" y="318">5 DLP: fingerprints of data read</text>
+    <rect x="310" y="333" width="240" height="30" rx="6" fill="#fff" stroke="#93c5fd"/><text x="320" y="353">6 Provenance + outside contacts</text>
+    <rect x="310" y="368" width="240" height="30" rx="6" fill="#fff" stroke="#93c5fd"/><text x="320" y="388">7 Run context + trust score</text>
+    <rect x="310" y="403" width="240" height="30" rx="6" fill="#fff" stroke="#93c5fd"/><text x="320" y="423">8 Risk score 0-100 → decision</text>
+  </g>
+  <g font-size="13" font-weight="700">
+    <rect x="310" y="448" width="55" height="28" rx="6" fill="#dcfce7" stroke="#16a34a"/><text x="337" y="467" text-anchor="middle" fill="#166534">ALLOW</text>
+    <rect x="370" y="448" width="65" height="28" rx="6" fill="#e0f2fe" stroke="#0284c7"/><text x="402" y="467" text-anchor="middle" fill="#075985">MONITOR</text>
+    <rect x="440" y="448" width="62" height="28" rx="6" fill="#fef3c7" stroke="#d97706"/><text x="471" y="467" text-anchor="middle" fill="#92400e">STEP-UP</text>
+    <rect x="507" y="448" width="50" height="28" rx="6" fill="#fee2e2" stroke="#dc2626"/><text x="532" y="467" text-anchor="middle" fill="#991b1b">BLOCK</text>
+  </g>
+  <text x="430" y="500" text-anchor="middle" font-size="12" fill="#475569">most severe outcome wins; every check adds</text>
+  <text x="430" y="516" text-anchor="middle" font-size="12" fill="#475569">a plain-language reason + policy id</text>
+
+  <text x="705" y="146" text-anchor="middle" font-size="14" font-weight="700" fill="#1e3a8a">inspect(): after it runs</text>
+  <g font-size="13" fill="#0f172a">
+    <rect x="580" y="158" width="250" height="30" rx="6" fill="#fff" stroke="#93c5fd"/><text x="590" y="178">NFKC + zero-width normalisation</text>
+    <rect x="580" y="193" width="250" height="30" rx="6" fill="#fff" stroke="#93c5fd"/><text x="590" y="213">per-field injection scoring</text>
+    <rect x="580" y="228" width="250" height="30" rx="6" fill="#fff" stroke="#93c5fd"/><text x="590" y="248">taint: trusted / untrusted / flagged</text>
+    <rect x="580" y="263" width="250" height="30" rx="6" fill="#fff" stroke="#93c5fd"/><text x="590" y="283">fingerprint Confidential+ data</text>
+    <rect x="580" y="298" width="250" height="62" rx="6" fill="#fff" stroke="#93c5fd"/><text x="590" y="318">remember invoices, vendor accounts,</text>
+    <text x="590" y="350" font-size="13">contacts from structured fields</text>
+    <rect x="580" y="368" width="250" height="30" rx="6" fill="#fff" stroke="#93c5fd"/><text x="590" y="388">warn the model about injected text</text>
+  </g>
+  <rect x="580" y="415" width="250" height="100" rx="8" fill="#ffffff" stroke="#2563eb" stroke-dasharray="5 4"/>
+  <text x="705" y="438" text-anchor="middle" font-size="13" font-weight="700" fill="#1e3a8a">Per-run state (call.session)</text>
+  <text x="705" y="458" text-anchor="middle" font-size="12" fill="#334155">highest classification read, taint,</text>
+  <text x="705" y="474" text-anchor="middle" font-size="12" fill="#334155">DLP fingerprints, trust score</text>
+  <text x="705" y="494" text-anchor="middle" font-size="12" fill="#334155">nothing persists across runs</text>
+
+  <!-- policy files -->
+  <rect x="330" y="580" width="230" height="60" rx="10" fill="#f8fafc" stroke="#64748b"/>
+  <text x="445" y="604" text-anchor="middle" font-size="14" font-weight="700" fill="#0f172a">policy.yaml + catalogue</text>
+  <text x="445" y="624" text-anchor="middle" font-size="12" fill="#475569">hot-reloaded on change, no restart</text>
+  <line x1="445" y1="578" x2="445" y2="538" stroke="#64748b" stroke-width="2" marker-end="url(#a)"/>
+
+  <!-- tool server -->
+  <line x1="852" y1="250" x2="938" y2="250" stroke="#334155" stroke-width="2.5" marker-end="url(#a)"/>
+  <text x="895" y="240" text-anchor="middle" font-size="12" fill="#334155">allowed only</text>
+  <line x1="938" y1="330" x2="852" y2="330" stroke="#334155" stroke-width="2.5" marker-end="url(#a)"/>
+  <text x="895" y="350" text-anchor="middle" font-size="12" fill="#334155">raw result</text>
+  <rect x="940" y="100" width="230" height="300" rx="12" fill="#f1f5f9" stroke="#94a3b8"/>
+  <text x="1055" y="128" text-anchor="middle" font-size="16" font-weight="700" fill="#0f172a">Acme Global tools</text>
+  <text x="1055" y="148" text-anchor="middle" font-size="12" fill="#475569">Sentinel Sandbox, 26 tools (MCP :8100)</text>
+  <g font-size="12.5" fill="#0f172a">
+    <text x="955" y="180">finance: invoices, vendors, payments</text>
+    <text x="960" y="205">hr: directory, records</text>
+    <text x="960" y="230">cloud: buckets, IAM, instances</text>
+    <text x="960" y="255">security: alerts, audit events</text>
+    <text x="960" y="280">support: tickets, customers</text>
+    <text x="960" y="305">docs, email, web</text>
+  </g>
+  <rect x="955" y="325" width="200" height="60" rx="8" fill="#fff7ed" stroke="#b45309"/>
+  <text x="1055" y="348" text-anchor="middle" font-size="12" fill="#b45309">untrusted text: tickets, vendor</text>
+  <text x="1055" y="366" text-anchor="middle" font-size="12" fill="#b45309">docs, web pages, alert telemetry</text>
+
+  <!-- approver -->
+  <rect x="940" y="440" width="230" height="80" rx="12" fill="#fffbeb" stroke="#d97706"/>
+  <text x="1055" y="468" text-anchor="middle" font-size="15" font-weight="700" fill="#92400e">Human approver</text>
+  <text x="1055" y="490" text-anchor="middle" font-size="12" fill="#92400e">STEP-UP with reason (:8102)</text>
+  <text x="1055" y="507" text-anchor="middle" font-size="12" fill="#92400e">denied = never forwarded</text>
+  <path d="M852,470 L938,480" stroke="#b45309" stroke-width="2.5" fill="none" marker-end="url(#r)"/>
+
+  <!-- audit -->
+  <line x1="700" y1="562" x2="760" y2="612" stroke="#334155" stroke-width="2.5" marker-end="url(#a)"/>
+  <text x="760" y="580" font-size="12" fill="#334155">record(): every call,</text>
+  <text x="760" y="595" font-size="12" fill="#334155">blocked ones too</text>
+  <rect x="640" y="615" width="300" height="120" rx="12" fill="#f0fdf4" stroke="#16a34a" stroke-width="2"/>
+  <text x="790" y="642" text-anchor="middle" font-size="15" font-weight="700" fill="#166534">Tamper-evident audit log (JSONL)</text>
+  <text x="790" y="664" text-anchor="middle" font-size="12" fill="#14532d">mac = HMAC-SHA256(key, prev_mac ‖ record)</text>
+  <text x="790" y="682" text-anchor="middle" font-size="12" fill="#14532d">+ Ed25519 signature: anyone can verify</text>
+  <text x="790" y="700" text-anchor="middle" font-size="12" fill="#14532d">signed head file → truncation detected</text>
+  <text x="790" y="716" text-anchor="middle" font-size="12" fill="#14532d">reason, policy, remediation, risk, trust</text>
+  <line x1="942" y1="675" x2="985" y2="675" stroke="#334155" stroke-width="2.5" marker-end="url(#a)"/>
+  <rect x="987" y="615" width="183" height="120" rx="12" fill="#f8fafc" stroke="#64748b"/>
+  <text x="1078" y="642" text-anchor="middle" font-size="14" font-weight="700" fill="#0f172a">Audit CLI</text>
+  <text x="1078" y="664" text-anchor="middle" font-size="12" fill="#334155">verify (exit 0/1/2)</text>
+  <text x="1078" y="682" text-anchor="middle" font-size="12" fill="#334155">view (table)</text>
+  <text x="1078" y="700" text-anchor="middle" font-size="12" fill="#334155">export → OCSF 6003</text>
+  <text x="1078" y="718" text-anchor="middle" font-size="12" fill="#334155">for a SIEM</text>
+  <text x="30" y="600" font-size="13" font-weight="700" fill="#0f172a">Deployment</text>
+  <text x="30" y="620" font-size="12" fill="#334155">Docker image (Dockerfile.broker)</text>
+  <text x="30" y="637" font-size="12" fill="#334155">docker compose: tools + broker + check</text>
+  <text x="30" y="654" font-size="12" fill="#334155">fails closed on errors, except</text>
+  <text x="30" y="671" font-size="12" fill="#334155">low-sensitivity reads (fail open)</text>
+  <text x="30" y="700" font-size="12" fill="#334155">+3.4 ms median overhead vs pass-through</text>
+  <text x="30" y="735" font-size="12" font-weight="700" fill="#dc2626">red dashed = trust boundary: the broker is the</text>
+  <text x="30" y="751" font-size="12" font-weight="700" fill="#dc2626">only path from an agent to a tool (TB3 = broker)</text>
+</svg>

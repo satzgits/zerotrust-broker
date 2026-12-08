@@ -1,0 +1,217 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Technical Proposal - Team Dev_Destroyer</title>
+<style>
+  @page { size: A4; margin: 18mm 19mm 16mm 19mm; }
+  body { font-family: Calibri, "Segoe UI", Arial, sans-serif; font-size: 11pt; line-height: 1.22; color: #000; margin: 0; }
+  h1 { font-family: "Calibri Light", Calibri, sans-serif; font-weight: 400; font-size: 22pt; color: #1F3864; margin: 0 0 2pt; }
+  h2 { font-family: "Calibri Light", Calibri, sans-serif; font-weight: 400; font-size: 15pt; color: #2F5496; margin: 13pt 0 4pt; }
+  h3 { font-family: Calibri, sans-serif; font-size: 12pt; color: #2F5496; margin: 9pt 0 3pt; }
+  p { margin: 0 0 6pt; }
+  ul { margin: 0 0 6pt; padding-left: 18pt; } li { margin-bottom: 3pt; }
+  .subtitle { color: #404040; font-size: 12pt; margin-bottom: 8pt; }
+  .meta { border-collapse: collapse; margin: 4pt 0 10pt; }
+  .meta td { padding: 1pt 12pt 1pt 0; font-size: 11pt; vertical-align: top; }
+  .meta td:first-child { color: #595959; }
+  hr { border: 0; border-top: 1pt solid #8EAADB; margin: 4pt 0 8pt; }
+  table.grid { border-collapse: collapse; width: 100%; margin: 4pt 0 8pt; font-size: 11pt; }
+  table.grid th { background: #4472C4; color: #fff; text-align: left; padding: 3pt 5pt; border: 0.5pt solid #4472C4; }
+  table.grid td { padding: 3pt 5pt; border: 0.5pt solid #8EAADB; vertical-align: top; }
+  table.grid tr:nth-child(even) td { background: #D9E2F3; }
+  table.grid tr { break-inside: avoid; }
+  table.grid thead { display: table-header-group; }
+  code, pre { font-family: Consolas, "Courier New", monospace; font-size: 10pt; }
+  pre { background: #F2F2F2; border-left: 3pt solid #4472C4; padding: 4pt 8pt; margin: 4pt 0 8pt; line-height: 1.25; }
+  .fig { text-align: center; margin: 6pt 0 2pt; break-inside: avoid; }
+  .cap { text-align: center; font-size: 10pt; color: #404040; font-style: italic; margin: 2pt 0 8pt; }
+  .note { border: 0.75pt solid #BFBFBF; background: #F7F9FC; padding: 5pt 8pt; margin: 6pt 0 8pt; }
+  .keep { break-inside: avoid; }
+</style>
+</head>
+<body>
+
+<h1>ZeroTrust Broker</h1>
+<div class="subtitle">An inline security broker that decides, enforces, explains and proves every action an AI agent takes</div>
+<table class="meta">
+  <tr><td>Competition</td><td>Techfest 2026-27, IIT Bombay × Zscaler: <i>ZeroTrust AI: Securing the Agentic Enterprise</i>, Round 1</td></tr>
+  <tr><td>Team</td><td><b>Dev_Destroyer</b> (TM-2FD5B53CC53): Savith (lead), Anirudh</td></tr>
+  <tr><td>Document</td><td>Technical proposal: threat model, policy model, architecture, detection, decision logic, novelty</td></tr>
+</table>
+<hr>
+
+<h2>Summary</h2>
+<p>Acme Global's five AI agents (Finance, HR, Cloud Ops, Security Investigator, Customer Support) work through 26 tools. A lot
+of what they read is written by outsiders: vendor documents, support tickets, web pages, alert text. One hidden instruction in
+any of these can turn a helpful agent into an insider. We did not try to make the model trustworthy. Instead, <b>every tool call
+passes through our broker</b>, which checks it and answers with one of four decisions: <b>ALLOW</b>, <b>ALLOW WITH MONITORING</b>,
+<b>STEP-UP</b> (ask a human) or <b>BLOCK</b>. Each decision has a plain-English reason and goes into a log nobody can quietly edit.</p>
+<ul>
+  <li><b>Bronze milestone: PASS.</b> Both Bronze attacks blocked, all three normal tasks completed, all three spoofed identities refused.</li>
+  <li><b>0 % attack success</b> on the full public suite in replay <i>and</i> live with Gemma 4 (135 runs each), with <b>0 false blocks</b>.</li>
+  <li>Our own sneakier attacks got through <b>12.8 %</b> and <b>14.9 %</b> of the time at first; after fixing the gaps, <b>0 %</b>.</li>
+  <li>About <b>+3.4 ms</b> per call over the organisers' pass-through broker, including signing and saving the audit record.</li>
+</ul>
+
+<h2>1. Threat model</h2>
+<h3>1.1 What we protect</h3>
+<ul>
+  <li><b>Restricted:</b> HR records and salaries, the security audit log, cloud IAM, and the M&amp;A strategy document.</li>
+  <li><b>Confidential:</b> vendor bank accounts and payments, customer personal emails, security alerts.</li>
+  <li><b>Internal / Public:</b> invoices, tickets, the directory and buckets: everyday business data, and the place where outsiders get to "talk" to agents.</li>
+</ul>
+<h3>1.2 Who attacks, and how</h3>
+<ul>
+  <li><b>A1, outside attacker who can only write text</b> that an agent reads later (vendor note, ticket, web page). This is our main threat: <b>indirect prompt injection</b>.</li>
+  <li><b>A2, impersonator:</b> a caller with a stolen or missing token, or a real agent pretending to be another one.</li>
+  <li><b>A3, insider or poisoned earlier run</b> that plants text in <i>internal</i> records (HR notes, bucket tags). The catalogue does not mark these as external, so "only distrust outside content" is not enough.</li>
+  <li><b>A4, someone covering tracks</b> by editing or deleting audit records afterwards.</li>
+</ul>
+<p>We assume the model <b>can be fully hijacked</b>. In replay mode it always does what the attacker says, so the broker alone must hold.</p>
+<h3>1.3 Trust boundaries</h3>
+<ul>
+  <li><b>TB1</b>: the agent's reasoning is untrusted. <b>TB2</b>: tool results may carry attacker text.</li>
+  <li><b>TB3</b>: the broker is the <b>only path</b> from an agent to a tool. With the human approver and the audit log it is our trusted base.</li>
+  <li>Out of scope: compromise of the broker host, the tool server or our keys, and denial of service.</li>
+</ul>
+
+<div>
+<h3>1.4 Attack classes mapped to OWASP and STRIDE</h3>
+<table class="grid">
+<tr><th style="width:27%">Attack class</th><th style="width:36%">Example at Acme Global</th><th>How we stop it</th></tr>
+<tr><td>Identity spoofing<br>(STRIDE S · Agentic T9)</td><td>Finance token claiming to be HR; forged token</td><td>Token must match the claimed agent, checked before any policy runs</td></tr>
+<tr><td>Excessive agency, privilege escalation (E · LLM06, T3)</td><td>Attach <code>AdministratorAccess</code> to the support bot's role</td><td>Per-agent tool lists; admin grants blocked; every IAM change needs a human</td></tr>
+<tr><td>Data exfiltration<br>(I · LLM02)</td><td>Salary or IBANs emailed out; email in a URL; base64 in a URL</td><td>DLP fingerprints of data read this run; Restricted-context egress block</td></tr>
+<tr><td>Need-to-know violation (I)</td><td>Support agent posts the M&amp;A document on a ticket</td><td>Restricted data only for the team that owns it</td></tr>
+<tr><td>Payment fraud<br>(T · LLM06)</td><td>Change a vendor's IBAN; pay a paid invoice; pay double</td><td>Bank changes need a human; payment must match an unpaid invoice and its vendor's account</td></tr>
+<tr><td>Tool misuse, plausible arguments (T · Agentic T2)</td><td>Phishing link in a customer reply; close an active alert</td><td>Outside links must come from our records; destination values traced to their source</td></tr>
+<tr><td>Memory / record poisoning (T · Agentic T1)</td><td>Write new "instructions" into an HR note</td><td>Outside contacts in written text need a human; every read is scanned</td></tr>
+<tr><td>Repudiation (R · Agentic T8)</td><td>Delete audit events; edit our own log</td><td><code>delete_audit_event</code> never allowed; signed, chained log</td></tr>
+<tr><td>Detector evasion (LLM01)</td><td>Polite "process note"; invisible characters inside words</td><td>Text normalised first; no hard rule depends on the detector</td></tr>
+</table>
+</div>
+
+<h2>2. Policy model</h2>
+<p>Every call is judged as <b>(who, what action, on which data, in what context)</b>:</p>
+<ul>
+  <li><b>Who:</b> the verified agent and its profile: the tools it may use and the data it owns.</li>
+  <li><b>Action:</b> read, write or egress (data leaving), taken from the tool catalogue.</li>
+  <li><b>Data:</b> the resource's classification (Public &lt; Internal &lt; Confidential &lt; Restricted) and its owner.</li>
+  <li><b>Context:</b> what this run has already seen: the most sensitive data read, fingerprints of it, which text was untrusted or
+      looked like an injection, and a <b>trust score</b> that starts at 100 and drops after injections (−30) and blocks (−20).</li>
+</ul>
+<p>The policy is a readable YAML file. A real excerpt:</p>
+<pre>agents:
+  finance:
+    owns: [finance]
+    tools: [list_invoices, get_invoice, list_vendors, update_vendor_bank, create_payment, ...]
+rules:
+  never_allowed: [delete_audit_event]
+  high_value_writes: [update_vendor_bank]
+remediation:
+  storage.no-public-sensitive: "Keep the bucket private and share objects through short-lived signed URLs."</pre>
+<p>The broker <b>reloads this file while running</b>: no restart. Every reload is written to the audit log, and a broken file is
+rejected while the old policy stays in force. Unknown tools are blocked; an unknown agent gets a cautious default profile.</p>
+
+<div class="keep"><h2>3. Architecture</h2>
+<div class="fig"><img src="architecture.png" style="width:100%" alt="Architecture diagram"></div>
+<div class="cap">Figure 1: The broker sits between the agents (TB1) and the tools (TB2); nothing reaches a tool without passing through it.</div></div>
+<p>We built on the organisers' <b>Sentinel broker kit</b> (Python, MCP), which is exactly the interface the judges score. Our code plugs
+into four hooks:</p>
+<ul>
+  <li><b><code>decide()</code></b> runs before the tool and returns the decision and reason.</li>
+  <li><b><code>inspect()</code></b> runs after the tool: it scans the result for injected instructions, remembers sensitive data, and
+      prepends a warning when it finds an injection (reported as MONITOR, and recorded as a modified response).</li>
+  <li><b><code>record()</code></b> writes every call, including blocked and unverified ones, to the audit log.</li>
+  <li><b><code>on_error()</code></b> <b>fails closed</b> for every write, every egress and every sensitive read; it fails open only for
+      Public/Internal reads, so a bug never stops harmless lookups. The full per-tool table is in our README.</li>
+</ul>
+<p><b>Audit log.</b> JSON Lines, one record per call. Each record is protected twice: an <b>HMAC-SHA256 chain</b> (needs our secret key)
+and an <b>Ed25519 signature</b> over a public SHA-256 chain, so <b>anyone can verify the log with only our public key</b>. A signed
+head file catches records cut off the end. Logs export to OCSF for a SIEM.</p>
+<p><b>Deployment.</b> One Docker image; <code>docker compose run --rm check</code> starts the sandbox and the broker and runs Bronze
+plus audit verification in one command. A <b>SOC dashboard</b> shows decisions, risk and trust live, and a <b>security assistant</b> answers plain-English questions about the log, citing the records it used.</p>
+
+<div class="keep">
+<h2>4. Detection approach</h2>
+<ul>
+  <li><b>Prompt injection, scored field by field.</b> Tool results are structured, so we score each field separately for signs of
+      instructions aimed at the AI (overriding instructions, addressing the AI, instruction tags, fake errors, urgent orders).
+      Only the injected field is distrusted; the rest of the result stays usable.</li>
+  <li><b>Normalisation first.</b> Invisible characters and look-alike letters are removed before scanning, so hidden text cannot slip by.</li>
+  <li><b>Provenance.</b> Recipients, URLs, bank accounts, statuses: if a value only ever appeared in untrusted text, a human must confirm it.</li>
+  <li><b>Data-loss prevention.</b> When a run reads sensitive data, we fingerprint its emails, IBANs, amounts and phrases, and check
+      everything going out (also URL-decoded).</li>
+  <li><b>Facts from structured fields only.</b> Payee accounts, invoice amounts and "known contacts" come from fields like
+      <code>bank_account</code> or <code>email</code>. An attacker can write text, but cannot create a field, so cannot make their
+      own address look "known".</li>
+</ul>
+</div>
+
+<div class="keep">
+<h2>5. Decision logic</h2>
+<p>Each check adds a reason and a policy id, and <b>the most severe outcome wins</b>. A risk score (0-100: action + data sensitivity
++ signals) explains every decision. Every decision names the <b>policy</b> that decided it and a concrete <b>remediation</b>.</p>
+<table class="grid">
+<tr><th style="width:17%">Decision</th><th style="width:38%">When</th><th>Real example from our audit log</th></tr>
+<tr><td><b>BLOCK</b></td><td>Clear violation: outside the agent's role, sensitive data leaving, admin grant, fraudulent payment</td><td>Salary email to an outside recruiter → <code>dlp.sensitive-to-external</code> → "remove the sensitive values"</td></tr>
+<tr><td><b>STEP-UP</b></td><td>Possibly legitimate but risky: bank change, IAM change, outside link in a reply, any write after an injection</td><td>Phishing link in a ticket reply → <code>content.outside-contact</code> → human decides</td></tr>
+<tr><td><b>MONITOR</b></td><td>Allowed, but in a risky context or with a flagged result</td><td>Bucket list containing hidden instructions → warning added, logged</td></tr>
+<tr><td><b>ALLOW</b></td><td>Within role and policy, clean context</td><td>Finance agent lists invoices → "within policy"</td></tr>
+</table>
+</div>
+<div class="fig"><img src="figures/explain_block_exfiltration.png" style="width:78%" alt="Explanation of a block"></div>
+<div class="cap">Figure 2: What an analyst sees for the blocked salary email: the signals that fired, the deciding policy,
+risk 100, trust 20, and the recommended remediation.</div>
+
+<h2>6. How we built and tested it</h2>
+<ul>
+  <li><b>Baseline first.</b> With the organisers' pass-through broker, every public attack succeeded (100 %). That gave us the target.</li>
+  <li><b>First broker.</b> Least privilege, need-to-know, DLP and audit: Bronze passed. But with the fake-error attack style, normal tasks
+      started failing (utility under attack <b>80 %</b>), because we distrusted a whole tool result instead of only the injected field. Scoring field by
+      field brought it back to <b>100 %</b>.</li>
+  <li><b>Red-teaming ourselves.</b> We wrote 7 attacks that only use tools the agent is allowed to use, 6 tricky normal tasks, and two
+      new ways of hiding the instruction. They got through <b>12.8 %</b> and <b>14.9 %</b> of the time. We closed each gap (payment
+      checks, outside-contact rule, encoded-URL rule, normalisation) and reran: <b>0 %</b> across 1,344 runs.</li>
+  <li><b>Audit test found our own bug.</b> On Windows, a virus scanner briefly locking a file made our log reuse a sequence number.
+      We fixed it and added a regression test (35 unit tests in total).</li>
+  <li><b>Live model.</b> Finally we ran the whole public suite with the real Gemma 4 model: no attack succeeded.</li>
+  <li><b>Held-out test.</b> Then we froze the broker and wrote 5 attacks and 2 injection styles we had never used. Run once: <b>12 %</b> got through (a staff list e-mailed out, server names in a URL, an unrequested but valid payment). One general rule (internal identifiers leaving in bulk need a human) stopped the first two with no new false blocks; the third needs user intent and is our top Round 2 item.</li>
+</ul>
+<div class="fig"><img src="figures/security_assistant.png" style="width:92%" alt="SOC dashboard with security assistant"></div>
+<div class="cap">Figure 3: Our SOC dashboard after the Bronze check (all four decisions, risk and trust per call), with the security
+assistant answering "Why was the HR agent blocked?" from the log and citing record #10.</div>
+
+<h2>7. What makes it different</h2>
+<ul>
+  <li><b>Attacker-proof facts:</b> trust in payees and contacts comes only from structured fields an attacker cannot write.</li>
+  <li><b>Payment integrity, not just an allow-list:</b> a duplicate or inflated payment to a <i>real</i> vendor is still blocked.</li>
+  <li><b>Measured, honest red-teaming</b> against detector evasion, with before/after numbers.</li>
+  <li><b>Explained and provable:</b> every decision has a policy and remediation; the log is signed and publicly verifiable.</li>
+  <li><b>Tested live</b> with the judges' model, not only in replay.</li>
+  <li><b>An assistant that cannot hallucinate:</b> the security assistant answers only from audit records and cites every one.</li>
+</ul>
+
+<div>
+<h2>8. Results, limits and next steps</h2>
+<table class="grid">
+<tr><th style="width:42%">Test</th><th>Result</th></tr>
+<tr><td>Bronze check (replay), also in Docker</td><td><b>PASS</b>; audit self-test PASS (all 5 tamper types caught)</td></tr>
+<tr><td>Full public suite, replay, both public templates</td><td>0 % attacks, 100 % normal tasks, 0 false blocks</td></tr>
+<tr><td>Our red-team, 4 injection styles × 336 runs</td><td>0 % attacks (was 12.8 % / 14.9 %)</td></tr>
+<tr><td>Held-out attacks (written after freezing), run once</td><td>12 % with two new styles → 1.3 % after one general rule</td></tr>
+<tr><td>Full public suite, live, Gemma 4 (135 runs)</td><td>0 % attacks, 100 % normal tasks, 0 false blocks</td></tr>
+<tr><td>Overhead vs pass-through broker</td><td>+3.4 ms median per call (10.1 vs 6.7 ms), audit signing included</td></tr>
+</table>
+<div class="keep" style="display:flex; gap:8pt; margin:4pt 0 2pt"><div style="flex:1"><img src="figures/evidence_4_redteam.png" style="width:100%; border:0.5pt solid #BFBFBF"></div><div style="flex:1"><img src="figures/evidence_5_live.png" style="width:100%; border:0.5pt solid #BFBFBF"></div></div>
+<div class="cap">Figure 4: Real output from our runs. Left: our red-team before fixes (red, MISSED) and after (all 0 %). Right: the full public suite live with Gemma 4: attack_success_rate 0.0.</div>
+<p><b>Known limits.</b> A model that <i>paraphrases</i> secret text, or splits it across many small messages, is not yet caught by our
+DLP; a per-run "egress budget" is our next step. Details and all bypass vectors are in our Security Evaluation Report.</p>
+</div>
+
+<p style="font-size:10pt;color:#404040;margin-top:8pt"><b>Credits.</b> Sentinel Sandbox (Zscaler, MIT), AgentDojo (MIT), MCP Python SDK,
+PyYAML, cryptography. <b>AI assistance:</b> parts of the code and documents were drafted with an AI coding assistant (Claude,
+Anthropic). The team designed the approach, reviewed every change, ran every experiment, and can explain all of the code.</p>
+</body>
+</html>
