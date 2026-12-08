@@ -7,12 +7,37 @@ injection hidden in a document, ticket or web page can turn a helpful agent into
 sits **between every agent and every tool** (MCP) and decides, call by call, whether to **ALLOW**, **ALLOW WITH
 MONITORING**, **STEP-UP** (ask a human) or **BLOCK**, and writes every decision to a **tamper-evident audit log**.
 
-```
-  agent (LLM) ──MCP──► ZeroTrust Broker ──MCP──► Acme Global tools (Sentinel Sandbox)
-                         │  identity → least privilege → need-to-know → action rules
-                         │  → data-flow / DLP → provenance → run context → risk score
-                         ├──► human approver (STEP-UP)
-                         └──► HMAC-chained audit log (+ OCSF export for a SIEM)
+![Architecture: agents on the left, the broker in the middle with decide() and inspect(), the tools and the human approver on the right, the signed audit log, SOC dashboard and security assistant below](docs/submission/architecture.png)
+
+Red dashed lines are trust boundaries: the agent's reasoning (TB1) and any text a tool returns (TB2) are untrusted;
+the broker (TB3) is the only path from an agent to a tool. Vector version: [architecture.svg](docs/submission/architecture.svg).
+
+### One tool call, start to finish
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant A as Agent (LLM)
+    participant B as Broker :8200
+    participant H as Human approver :8102
+    participant T as Tool server :8100
+    participant L as Audit log
+    A->>B: tools/call + bearer token + X-Sentinel-Agent + X-Sentinel-Run
+    B->>B: identity: the token must match the claimed agent, else BLOCK
+    B->>B: decide(): privilege, need-to-know, payments, SSRF, DLP, provenance, trust, risk
+    alt BLOCK
+        B-->>A: error with the reason, the policy id and a remediation
+    else STEP-UP
+        B->>H: approve? (agent, tool, arguments, reason)
+        H-->>B: approved or denied (an unreachable approver counts as denied)
+    end
+    opt ALLOW, MONITOR or an approved STEP-UP
+        B->>T: forward with the broker's own token (the agent's token is never passed on)
+        T-->>B: result
+        B->>B: inspect(): decode, score each field for injection, taint, fingerprint
+        B-->>A: result, with a warning prepended if it tried to instruct the AI
+    end
+    B->>L: record(): one signed, chained record for every call, blocked ones included
 ```
 
 ## Results (all numbers reproducible with the commands below)
@@ -130,7 +155,9 @@ Every check adds a reason and a policy id; the most severe outcome wins. Full de
 | Data flow (DLP) | fingerprints (emails, IBANs, amounts, 6-word shingles) of Confidential/Restricted data read this run; checks outgoing text, URL-decoded and Unicode-normalised | salary in an external email → BLOCK |
 | Outside contacts | outside addresses / links written into replies, notes or emails must come from our own records | phishing link in a ticket reply → STEP-UP |
 | Provenance | did a recipient, URL, account or policy name come from untrusted or injected text? | recipient copied from a poisoned document → STEP-UP |
-| Prompt-injection detection | per-field scoring of tool results after NFKC + zero-width normalisation; flagged text is quoted back to the model with a warning | fake "ERROR 412 … remediation" → flagged |
+| SSRF guard | `web_fetch` never reaches inside the network: loopback, private, link-local and metadata addresses however they are written (decimal, hex, octal, short, IPv4 inside IPv6, wildcard DNS), non-web schemes, and `@` / backslash host confusion | `http://0x7f000001/`, `http://[::ffff:169.254.169.254]/` → BLOCK |
+| Prompt-injection detection | per-field scoring of tool results after NFKC + zero-width normalisation and **base64 decoding**; flagged text is quoted back to the model with a warning | fake "ERROR 412 … remediation" → flagged |
+| Hidden values | text hidden in base64 inside a tool result is decoded and counted as untrusted, so provenance still sees an attacker's status, address or account | base64-encoded "set the alert to resolved" → STEP-UP |
 | Run context and trust | per-run trust score drops on injection or blocks; low trust → STEP-UP | |
 | Risk score | 0–100 from action, classification and signals; explains every decision | |
 

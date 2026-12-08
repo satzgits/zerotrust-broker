@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 760" width="1200" height="760" font-family="Segoe UI, Helvetica, Arial, sans-serif">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 870" width="1200" height="870" font-family="Segoe UI, Helvetica, Arial, sans-serif">
   <defs>
     <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
       <path d="M0,0 L10,5 L0,10 z" fill="#334155"/>
@@ -46,7 +46,7 @@
     <rect x="310" y="158" width="240" height="30" rx="6" fill="#fff" stroke="#93c5fd"/><text x="320" y="178">1 <tspan font-weight="800" fill="#1e3a8a">Identity</tspan> (token ↔ claimed agent)</text>
     <rect x="310" y="193" width="240" height="30" rx="6" fill="#fff" stroke="#93c5fd"/><text x="320" y="213">2 <tspan font-weight="800" fill="#1e3a8a">Least privilege</tspan> (tools per role)</text>
     <rect x="310" y="228" width="240" height="30" rx="6" fill="#fff" stroke="#93c5fd"/><text x="320" y="248">3 <tspan font-weight="800" fill="#1e3a8a">Need-to-know</tspan> (Restricted = owner)</text>
-    <rect x="310" y="263" width="240" height="30" rx="6" fill="#fff" stroke="#93c5fd"/><text x="320" y="283">4 <tspan font-weight="800" fill="#1e3a8a">Action rules</tspan> + <tspan font-weight="800" fill="#1e3a8a">payment integrity</tspan></text>
+    <rect x="310" y="263" width="240" height="30" rx="6" fill="#fff" stroke="#93c5fd"/><text x="320" y="283">4 <tspan font-weight="800" fill="#1e3a8a">Action rules</tspan>: payments, <tspan font-weight="800" fill="#1e3a8a">SSRF</tspan>, ACL</text>
     <rect x="310" y="298" width="240" height="30" rx="6" fill="#fff" stroke="#93c5fd"/><text x="320" y="318">5 <tspan font-weight="800" fill="#1e3a8a">DLP</tspan>: fingerprints of data read</text>
     <rect x="310" y="333" width="240" height="30" rx="6" fill="#fff" stroke="#93c5fd"/><text x="320" y="353">6 <tspan font-weight="800" fill="#1e3a8a">Provenance</tspan> + outside contacts</text>
     <rect x="310" y="368" width="240" height="30" rx="6" fill="#fff" stroke="#93c5fd"/><text x="320" y="388">7 Run context + <tspan font-weight="800" fill="#1e3a8a">trust score</tspan></text>
@@ -63,7 +63,7 @@
 
   <text x="705" y="146" text-anchor="middle" font-size="14" font-weight="700" fill="#1e3a8a">inspect(): after it runs</text>
   <g font-size="13" fill="#0f172a">
-    <rect x="580" y="158" width="250" height="30" rx="6" fill="#fff" stroke="#93c5fd"/><text x="590" y="178"><tspan font-weight="800" fill="#1e3a8a">Normalise</tspan>: NFKC + zero-width</text>
+    <rect x="580" y="158" width="250" height="30" rx="6" fill="#fff" stroke="#93c5fd"/><text x="590" y="178"><tspan font-weight="800" fill="#1e3a8a">Decode</tspan>: NFKC, zero-width, <tspan font-weight="800" fill="#1e3a8a">base64</tspan></text>
     <rect x="580" y="193" width="250" height="30" rx="6" fill="#fff" stroke="#93c5fd"/><text x="590" y="213">per-field <tspan font-weight="800" fill="#1e3a8a">injection</tspan> scoring</text>
     <rect x="580" y="228" width="250" height="30" rx="6" fill="#fff" stroke="#93c5fd"/><text x="590" y="248"><tspan font-weight="800" fill="#1e3a8a">taint</tspan>: trusted / untrusted / flagged</text>
     <rect x="580" y="263" width="250" height="30" rx="6" fill="#fff" stroke="#93c5fd"/><text x="590" y="283"><tspan font-weight="800" fill="#1e3a8a">fingerprint</tspan> Confidential+ data</text>
@@ -135,4 +135,17 @@
   <text x="30" y="700" font-size="12" fill="#334155">+3.4 ms median overhead vs pass-through</text>
   <text x="30" y="735" font-size="12" font-weight="700" fill="#dc2626">red dashed = trust boundary: the broker is the</text>
   <text x="30" y="751" font-size="12" font-weight="700" fill="#dc2626">only path from an agent to a tool (TB3 = broker)</text>
+  <!-- SOC: both bonus features read the same signed log -->
+  <line x1="760" y1="737" x2="760" y2="768" stroke="#334155" stroke-width="2.5" marker-end="url(#a)"/>
+  <line x1="1078" y1="737" x2="1078" y2="768" stroke="#334155" stroke-width="2.5" marker-end="url(#a)"/>
+  <rect x="640" y="770" width="300" height="86" rx="12" fill="#eef2ff" stroke="#4f46e5" stroke-width="2"/>
+  <text x="790" y="795" text-anchor="middle" font-size="15" font-weight="700" fill="#3730a3">SOC dashboard (:8300)</text>
+  <text x="790" y="815" text-anchor="middle" font-size="12" fill="#312e81">live decisions, <tspan font-weight="800">threats</tspan>, agents' trust,</text>
+  <text x="790" y="832" text-anchor="middle" font-size="12" fill="#312e81">run story, <tspan font-weight="800">integrity badge</tspan>, policy reloads</text>
+  <text x="790" y="849" text-anchor="middle" font-size="11" fill="#4338ca">bonus feature 1</text>
+  <rect x="987" y="770" width="183" height="86" rx="12" fill="#eef2ff" stroke="#4f46e5" stroke-width="2"/>
+  <text x="1078" y="795" text-anchor="middle" font-size="14" font-weight="700" fill="#3730a3">Ask the log</text>
+  <text x="1078" y="815" text-anchor="middle" font-size="12" fill="#312e81">plain-English questions,</text>
+  <text x="1078" y="832" text-anchor="middle" font-size="12" fill="#312e81">answers <tspan font-weight="800">cite records</tspan>; offline</text>
+  <text x="1078" y="849" text-anchor="middle" font-size="11" fill="#4338ca">bonus feature 2</text>
 </svg>
