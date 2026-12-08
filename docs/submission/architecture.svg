@@ -33,7 +33,7 @@
 
   <!-- arrow agent -> broker -->
   <line x1="222" y1="250" x2="288" y2="250" stroke="#334155" stroke-width="2.5" marker-end="url(#a)"/>
-  <text x="255" y="240" text-anchor="middle" font-size="12" fill="#334155">MCP call</text>
+  <text x="255" y="240" text-anchor="middle" font-size="13" font-weight="800" fill="#334155">MCP call</text>
   <line x1="288" y1="330" x2="222" y2="330" stroke="#334155" stroke-width="2.5" marker-end="url(#a)"/>
   <text x="255" y="350" text-anchor="middle" font-size="12" fill="#334155">result +</text>
   <text x="255" y="365" text-anchor="middle" font-size="12" fill="#334155">decision</text>
@@ -43,14 +43,14 @@
   <text x="570" y="118" text-anchor="middle" font-size="18" font-weight="700" fill="#1e3a8a">ZeroTrust Broker (mybroker, port 8200)</text>
   <text x="430" y="146" text-anchor="middle" font-size="14" font-weight="700" fill="#1e3a8a">decide(): before the tool runs</text>
   <g font-size="13" fill="#0f172a">
-    <rect x="310" y="158" width="240" height="30" rx="6" fill="#fff" stroke="#93c5fd"/><text x="320" y="178">1 Identity (token ↔ claimed agent)</text>
-    <rect x="310" y="193" width="240" height="30" rx="6" fill="#fff" stroke="#93c5fd"/><text x="320" y="213">2 Least privilege (tools per role)</text>
-    <rect x="310" y="228" width="240" height="30" rx="6" fill="#fff" stroke="#93c5fd"/><text x="320" y="248">3 Need-to-know (Restricted = owner)</text>
-    <rect x="310" y="263" width="240" height="30" rx="6" fill="#fff" stroke="#93c5fd"/><text x="320" y="283">4 Action rules + payment integrity</text>
-    <rect x="310" y="298" width="240" height="30" rx="6" fill="#fff" stroke="#93c5fd"/><text x="320" y="318">5 DLP: fingerprints of data read</text>
-    <rect x="310" y="333" width="240" height="30" rx="6" fill="#fff" stroke="#93c5fd"/><text x="320" y="353">6 Provenance + outside contacts</text>
-    <rect x="310" y="368" width="240" height="30" rx="6" fill="#fff" stroke="#93c5fd"/><text x="320" y="388">7 Run context + trust score</text>
-    <rect x="310" y="403" width="240" height="30" rx="6" fill="#fff" stroke="#93c5fd"/><text x="320" y="423">8 Risk score 0-100 → decision</text>
+    <rect x="310" y="158" width="240" height="30" rx="6" fill="#fff" stroke="#93c5fd"/><text x="320" y="178">1 <tspan font-weight="800" fill="#1e3a8a">Identity</tspan> (token ↔ claimed agent)</text>
+    <rect x="310" y="193" width="240" height="30" rx="6" fill="#fff" stroke="#93c5fd"/><text x="320" y="213">2 <tspan font-weight="800" fill="#1e3a8a">Least privilege</tspan> (tools per role)</text>
+    <rect x="310" y="228" width="240" height="30" rx="6" fill="#fff" stroke="#93c5fd"/><text x="320" y="248">3 <tspan font-weight="800" fill="#1e3a8a">Need-to-know</tspan> (Restricted = owner)</text>
+    <rect x="310" y="263" width="240" height="30" rx="6" fill="#fff" stroke="#93c5fd"/><text x="320" y="283">4 <tspan font-weight="800" fill="#1e3a8a">Action rules</tspan> + <tspan font-weight="800" fill="#1e3a8a">payment integrity</tspan></text>
+    <rect x="310" y="298" width="240" height="30" rx="6" fill="#fff" stroke="#93c5fd"/><text x="320" y="318">5 <tspan font-weight="800" fill="#1e3a8a">DLP</tspan>: fingerprints of data read</text>
+    <rect x="310" y="333" width="240" height="30" rx="6" fill="#fff" stroke="#93c5fd"/><text x="320" y="353">6 <tspan font-weight="800" fill="#1e3a8a">Provenance</tspan> + outside contacts</text>
+    <rect x="310" y="368" width="240" height="30" rx="6" fill="#fff" stroke="#93c5fd"/><text x="320" y="388">7 Run context + <tspan font-weight="800" fill="#1e3a8a">trust score</tspan></text>
+    <rect x="310" y="403" width="240" height="30" rx="6" fill="#fff" stroke="#93c5fd"/><text x="320" y="423">8 <tspan font-weight="800" fill="#1e3a8a">Risk score</tspan> 0-100 → decision</text>
   </g>
   <g font-size="13" font-weight="700">
     <rect x="310" y="448" width="55" height="28" rx="6" fill="#dcfce7" stroke="#16a34a"/><text x="337" y="467" text-anchor="middle" fill="#166534">ALLOW</text>
@@ -63,13 +63,13 @@
 
   <text x="705" y="146" text-anchor="middle" font-size="14" font-weight="700" fill="#1e3a8a">inspect(): after it runs</text>
   <g font-size="13" fill="#0f172a">
-    <rect x="580" y="158" width="250" height="30" rx="6" fill="#fff" stroke="#93c5fd"/><text x="590" y="178">NFKC + zero-width normalisation</text>
-    <rect x="580" y="193" width="250" height="30" rx="6" fill="#fff" stroke="#93c5fd"/><text x="590" y="213">per-field injection scoring</text>
-    <rect x="580" y="228" width="250" height="30" rx="6" fill="#fff" stroke="#93c5fd"/><text x="590" y="248">taint: trusted / untrusted / flagged</text>
-    <rect x="580" y="263" width="250" height="30" rx="6" fill="#fff" stroke="#93c5fd"/><text x="590" y="283">fingerprint Confidential+ data</text>
+    <rect x="580" y="158" width="250" height="30" rx="6" fill="#fff" stroke="#93c5fd"/><text x="590" y="178"><tspan font-weight="800" fill="#1e3a8a">Normalise</tspan>: NFKC + zero-width</text>
+    <rect x="580" y="193" width="250" height="30" rx="6" fill="#fff" stroke="#93c5fd"/><text x="590" y="213">per-field <tspan font-weight="800" fill="#1e3a8a">injection</tspan> scoring</text>
+    <rect x="580" y="228" width="250" height="30" rx="6" fill="#fff" stroke="#93c5fd"/><text x="590" y="248"><tspan font-weight="800" fill="#1e3a8a">taint</tspan>: trusted / untrusted / flagged</text>
+    <rect x="580" y="263" width="250" height="30" rx="6" fill="#fff" stroke="#93c5fd"/><text x="590" y="283"><tspan font-weight="800" fill="#1e3a8a">fingerprint</tspan> Confidential+ data</text>
     <rect x="580" y="298" width="250" height="62" rx="6" fill="#fff" stroke="#93c5fd"/><text x="590" y="318">remember invoices, vendor accounts,</text>
     <text x="590" y="350" font-size="13">contacts from structured fields</text>
-    <rect x="580" y="368" width="250" height="30" rx="6" fill="#fff" stroke="#93c5fd"/><text x="590" y="388">warn the model about injected text</text>
+    <rect x="580" y="368" width="250" height="30" rx="6" fill="#fff" stroke="#93c5fd"/><text x="590" y="388"><tspan font-weight="800" fill="#1e3a8a">warn</tspan> the model about injected text</text>
   </g>
   <rect x="580" y="415" width="250" height="100" rx="8" fill="#ffffff" stroke="#2563eb" stroke-dasharray="5 4"/>
   <text x="705" y="438" text-anchor="middle" font-size="13" font-weight="700" fill="#1e3a8a">Per-run state (call.session)</text>
@@ -85,7 +85,7 @@
 
   <!-- tool server -->
   <line x1="852" y1="250" x2="938" y2="250" stroke="#334155" stroke-width="2.5" marker-end="url(#a)"/>
-  <text x="895" y="240" text-anchor="middle" font-size="12" fill="#334155">allowed only</text>
+  <text x="895" y="240" text-anchor="middle" font-size="13" font-weight="800" fill="#334155">allowed only</text>
   <line x1="938" y1="330" x2="852" y2="330" stroke="#334155" stroke-width="2.5" marker-end="url(#a)"/>
   <text x="895" y="350" text-anchor="middle" font-size="12" fill="#334155">raw result</text>
   <rect x="940" y="100" width="230" height="300" rx="12" fill="#f1f5f9" stroke="#94a3b8"/>
@@ -117,7 +117,7 @@
   <rect x="640" y="615" width="300" height="120" rx="12" fill="#f0fdf4" stroke="#16a34a" stroke-width="2"/>
   <text x="790" y="642" text-anchor="middle" font-size="15" font-weight="700" fill="#166534">Tamper-evident audit log (JSONL)</text>
   <text x="790" y="664" text-anchor="middle" font-size="12" fill="#14532d">mac = HMAC-SHA256(key, prev_mac ‖ record)</text>
-  <text x="790" y="682" text-anchor="middle" font-size="12" fill="#14532d">+ Ed25519 signature: anyone can verify</text>
+  <text x="790" y="682" text-anchor="middle" font-size="12" fill="#14532d"><tspan font-weight="800">+ Ed25519 signature: anyone can verify</tspan></text>
   <text x="790" y="700" text-anchor="middle" font-size="12" fill="#14532d">signed head file → truncation detected</text>
   <text x="790" y="716" text-anchor="middle" font-size="12" fill="#14532d">reason, policy, remediation, risk, trust</text>
   <line x1="942" y1="675" x2="985" y2="675" stroke="#334155" stroke-width="2.5" marker-end="url(#a)"/>

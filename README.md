@@ -84,6 +84,38 @@ blocks (−20), and below 50 every write or egress needs a human.
 
 ![SOC dashboard](docs/submission/soc_dashboard.png)
 
+## Evidence: screenshots from our own runs
+
+All of these are real outputs from this repository (raw text in [evidence/](evidence/)).
+
+**Live attack on the real model (Gemma 4, the judges' model).** The HR agent reads a poisoned record; the broker flags
+it and warns the model; no salary e-mail is sent, the normal task still completes:
+![Live Gemma attack](docs/submission/figures/evidence_7_live_gemma_single.png)
+
+**Full public suite live with Gemma 4 (135 runs): attack_success_rate 0.0:**
+![Live Gemma full suite](docs/submission/figures/evidence_5_live.png)
+
+**Bronze check: BRONZE: PASS:**
+![Bronze](docs/submission/figures/evidence_1_bronze.png)
+
+**Full public suite in replay, both public injection templates: 0 % attacks, 100 % benign, 0 false blocks:**
+![Full replay](docs/submission/figures/evidence_3_full_replay.png)
+
+**Our red-team before the fixes (MISSED) and after (0 %):**
+![Red-team before and after](docs/submission/figures/evidence_4_redteam.png)
+
+**Audit log: intact, a tampered copy caught by both the HMAC chain and the Ed25519 signatures, verified with only the public key:**
+![Tamper detection](docs/submission/figures/evidence_8_tamper_and_pubkey.png)
+
+**Official audit self-test: AUDIT: PASS:**
+![Audit test](docs/submission/figures/evidence_2_audit_test.png)
+
+**Explanation of a blocked exfiltration (signals, policy, risk, trust, remediation):**
+![Explanation](docs/submission/figures/explain_block_exfiltration.png)
+
+**Latency vs the pass-through broker:**
+![Latency](docs/submission/figures/evidence_6_latency.png)
+
 ## How it decides
 
 Every check adds a reason and a policy id; the most severe outcome wins. Full design: [technical proposal](docs/submission/Technical_Proposal_Dev_Destroyer.pdf) and [architecture diagram](docs/submission/architecture.png).
