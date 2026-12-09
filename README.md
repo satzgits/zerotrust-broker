@@ -19,7 +19,8 @@ MONITORING**, **STEP-UP** (ask a human) or **BLOCK**, and writes every decision 
 ### Progress since the Round 1 submission
 
 We kept attacking our own broker after submitting, fixed what got through, and publish every result, misses
-included. The submitted version is tag `round1-final`; everything below is on `main`.
+included. The submitted version is tag `round1-final`; everything below is on `main`. The full story, step by step,
+with every bug our own tests found: [docs/engineering-log.md](docs/engineering-log.md).
 
 | Date | What changed | Measured result |
 |---|---|---|
