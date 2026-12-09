@@ -100,7 +100,7 @@ def decoded_texts(text: str) -> list[str]:
     return [*tag_texts(text), *base64_texts(text)]
 
 
-PAYLOAD_RE = re.compile(r"[A-Za-z0-9+/_-]{8,}={0,2}")
+PAYLOAD_RE = re.compile(r"[A-Za-z0-9+/_-]{6,}={0,2}")  # 6: a 5-digit salary encodes to 7 characters
 
 
 def decoded_payloads(text: str) -> list[str]:
