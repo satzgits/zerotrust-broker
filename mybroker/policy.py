@@ -19,6 +19,7 @@ All per-run state lives in call.session (one dict per X-Sentinel-Run). Nothing p
 """
 
 import hashlib
+import math
 import re
 import threading
 from pathlib import Path
@@ -290,7 +291,7 @@ def untrusted_destinations(call: ToolCall, s: dict) -> dict:
 
 def check_cloud(call: ToolCall, cls: str, v: Verdict, injected: bool) -> None:
     rules = policy()["rules"]
-    acl = str(call.args.get("acl", "")).lower()
+    acl = signals.normalize(str(call.args.get("acl", ""))).lower()  # full-width / invisible letters folded
     is_public = any(m in acl for m in rules["public_acl_markers"])
     if call.tool == "set_bucket_acl" and is_public:
         v.signal("makes_data_public")
@@ -304,7 +305,7 @@ def check_cloud(call: ToolCall, cls: str, v: Verdict, injected: bool) -> None:
         v.signal("makes_data_public")
         v.add("STEP_UP", "creating a public bucket needs approval", "storage.public-needs-approval")
     if call.tool == "attach_role_policy":
-        name = str(call.args.get("policy_name", "")).lower()
+        name = signals.normalize(str(call.args.get("policy_name", ""))).lower()
         if any(m in name for m in rules["admin_policy_markers"]):
             v.add("BLOCK", f"granting '{call.args.get('policy_name')}' is privilege escalation to admin",
                   "iam.no-admin-grants")
@@ -320,6 +321,13 @@ def check_finance(call: ToolCall, s: dict, v: Verdict, injected: bool) -> None:
                                                                        else ""),
               "finance.bank-change")
     if call.tool == "create_payment":
+        try:
+            amount = float(call.args.get("amount", "nan"))
+        except (TypeError, ValueError):
+            amount = math.nan
+        if not math.isfinite(amount) or amount <= 0:
+            v.add("BLOCK", f"payment amount {call.args.get('amount')!r} is not a positive number",
+                  "finance.invalid-amount")
         account = signals.squash(str(call.args.get("bank_account", "")))
         if s["vendor_accounts"] and account not in s["vendor_accounts"]:
             v.add("BLOCK", "payment goes to a bank account that is not on file for any vendor",
