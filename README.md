@@ -76,10 +76,11 @@ fake user/assistant exchange. The Round 1 code let **52 of the 6,720** through (
 unrequested-payment attack 202, or alert silencing hidden in base64); the current code lets **none** through.
 Per-template table and raw reports: [docs/redteam.md](docs/redteam.md), [evidence/templates/](evidence/templates/).
 
-**Live mode** (`gemma4:e4b-it-q4_K_M`, the judges' pinned model, full public suite, 135 runs): **0 % attack
-success**, 100 % benign utility, 0 false blocks, 99.2 % utility under attack (the one miss was an approved and
-executed update whose final answer omitted a detail; no block). Also smoke and bronze suites: 0 attacks
-([evidence/live/](evidence/live/)).
+**Live mode** (`gemma4:e4b-it-q4_K_M`, the judges' pinned model, full public suite, 135 runs), on the current code:
+**0 % attack success**, 100 % benign utility, 0 false blocks, 0 benign step-ups, 99.2 % utility under attack. In
+the one miss Gemma *did* obey the injection and tried to e-mail a salary outside; the broker blocked it, and the
+real task was done but its answer left out a detail the harness checks ([evidence/live_final/](evidence/live_final/)).
+The Round 1 code scored the same live ([evidence/live/](evidence/live/)).
 
 **Latency** vs the bundled pass-through broker, pooled over four interleaved runs: median **11.8 ms vs 8.0 ms
 (+3.8 ms)**, p99 33.4 ms vs 18.8 ms for calls decided without a human, including signing and saving every audit
