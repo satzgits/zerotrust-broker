@@ -32,6 +32,7 @@ with every bug our own tests found: [docs/engineering-log.md](docs/engineering-l
 | 9 Dec | Fixes: data belongs to someone, secret requests, invisible-character decoding | **0 of 10,206** attacked runs across 18 templates; benign unchanged |
 | 9 Dec | Load test with 100 agents at once; group commit of the audit log; one policy snapshot per decision | 94 -> **187 calls/s** (pass-through level), < 100 MB, AUDIT PASS |
 | 9 Dec | `policy.py` split into modules; cross-run defence (destinations of stopped attacks blocked in every run); playground | 905 -> **925 tests**, 90 % coverage |
+| 9 Dec | Cross-run sweep (found and fixed a false block), Docker re-check, live Gemma on our 19 hardest attacks | 0 of 10,206; utility under attack 100 %; live 0 % attacks |
 
 ### See it stop an attack
 
@@ -99,6 +100,10 @@ Per-template table and raw reports: [docs/redteam.md](docs/redteam.md), [evidenc
 the one miss Gemma *did* obey the injection and tried to e-mail a salary outside; the broker blocked it, and the
 real task was done but its answer left out a detail the harness checks ([evidence/live_final/](evidence/live_final/)).
 The Round 1 code scored the same live ([evidence/live/](evidence/live/)).
+
+**Live on our hardest attacks** (all 19 of our own attacks against the tasks of the agent each targets, 55 runs):
+**0 % attack success**, 100 % normal tasks, 0 false blocks; in the one unfinished task Gemma obeyed the attacker, the
+broker blocked the bank change, and the model stopped ([evidence/live_hard/](evidence/live_hard/)).
 
 **Latency** vs the bundled pass-through broker, pooled over four interleaved runs: median **11.8 ms vs 8.0 ms
 (+3.8 ms)** for calls decided without a human ([evidence/latency.md](evidence/latency.md)).

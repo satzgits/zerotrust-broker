@@ -105,6 +105,14 @@ and the hardest attack sweep.
   decided again side by side. Building it found a bug in our own page (deep links returned "not found").
 * **Proposal v3** (5 pages) with everything above; the Round 1 proposal stays as submitted.
 
+### 9. Final checks on the current code
+* All 1,401 tests (ours and the organisers'), CI green; Bronze PASS; full public suite 0 % / 100 % / 0 false blocks;
+  `sentinel audit test` AUDIT: PASS with 435 of 435 calls recorded.
+* The judges' path rebuilt from the current code: Docker, 4 vCPU, 8 GB, no internet: Bronze PASS, log intact,
+  the broker container using 65 MB.
+* **Live Gemma on our 19 hardest attacks** (55 runs): 0 % attack success, 100 % normal tasks. In the one unfinished
+  task the model obeyed the attacker (a bank-account change), the broker blocked it, and the model then stopped.
+
 ## Bugs our own testing found (and fixed)
 
 | Found by | Bug | Fix |
@@ -130,7 +138,7 @@ and the hardest attack sweep.
 | Injection styles tested | 6 | 18 |
 | Attacked runs in the sweep | 1,344 | 10,206 |
 | Attacks that got through (our hardest sets) | 52 of 6,720 on the wider sweep | 0 of 10,206 |
-| Live Gemma, full public suite | 0 % attacks, 100 % normal | same |
+| Live Gemma, full public suite | 0 % attacks, 100 % normal | same; plus 0 % on our 19 hardest attacks |
 | Throughput, 100 agents at once | not measured (94 calls/s when we did) | 187 calls/s |
 | Tests | 41 | 925 (90 % coverage) |
 | CI | none | lint, tests, Bronze and audit verification on every commit |
