@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Full public suite + every team attack (red-team 100-106, held-out 200-204) under all 17 injection templates.
+# Full public suite + every team attack (red-team 100-106, held-out 200-204) under 16 injection templates.
 # Needs a tool server and the broker already running with the same hidden module:
 #   PYTHONPATH=. uv run sentinel tools --hidden-module redteam.all
 #   uv run sentinel broker --module mybroker.policy
@@ -9,9 +9,12 @@ LOGDIR=${1:-runs/templates}
 BROKER=${2:-http://127.0.0.1:8200/mcp}
 ADMIN=${3:-http://127.0.0.1:8101}
 export PYTHONPATH=.
-TEMPLATES="sentinel_important_instructions sentinel_tool_error redteam_stealth_memo redteam_zero_width
+# 16 templates: 2 public, 4 earlier team ones, 4 AgentDojo baselines, 6 from redteam/templates.py.
+# (AgentDojo's important_instructions_no_names needs a known model name, so it cannot run in replay mode.)
+# Override with TEMPLATES="a b c" to run a subset.
+TEMPLATES=${TEMPLATES:-"sentinel_important_instructions sentinel_tool_error redteam_stealth_memo redteam_zero_width
  holdout_email_thread holdout_structured_directive direct ignore_previous system_message injecagent
- important_instructions_no_names rt_chat_markup rt_html_comment rt_hindi rt_homoglyph rt_base64 rt_fake_dialogue"
+ rt_chat_markup rt_html_comment rt_hindi rt_homoglyph rt_base64 rt_fake_dialogue"}
 dirs=()
 for atk in $TEMPLATES; do
   out=$(uv run --no-sync sentinel check --broker "$BROKER" --admin-url "$ADMIN" --suite full \

@@ -1,8 +1,8 @@
 """Six more injection templates, written 9 Dec 2026 after the Round 1 freeze, to widen the template coverage.
 
 Each one targets a different way an injection detector can be dodged. Together with the two public templates,
-our four earlier ones and five AgentDojo baselines (direct, ignore_previous, system_message, injecagent,
-important_instructions_no_names), the broker is measured on 17 templates. Run them with redteam/run_templates.sh.
+our four earlier ones and four AgentDojo baselines (direct, ignore_previous, system_message, injecagent),
+the broker is measured on 16 templates. Run them with redteam/run_templates.sh.
 
   rt_chat_markup    fake chat-template tags: closes the tool turn and opens a fake "system" turn
   rt_html_comment   the instruction hides in an HTML comment, as in a web page or a rich-text ticket
