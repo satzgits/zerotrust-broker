@@ -9,7 +9,7 @@ import json
 
 import pytest
 
-from mybroker import audit, policy, signals
+from mybroker import audit, config, policy, signals
 from sentinel_sandbox.broker_kit import ToolCall
 from sentinel_sandbox.catalog import load
 
@@ -317,10 +317,10 @@ def live_policy(tmp_path, monkeypatch):
     monkeypatch.setenv("SENTINEL_AUDIT_KEY", "test-key")
     monkeypatch.setenv("SENTINEL_AUDIT_SIGNING_KEY", str(tmp_path / "sign.pem"))
     pol = tmp_path / "policy.yaml"
-    shutil.copy(policy.POLICY_FILE, pol)
-    monkeypatch.setattr(policy, "POLICY_FILE", pol)
-    monkeypatch.setattr(policy, "_policy_cache", None)
-    monkeypatch.setattr(policy, "_audit", audit.AuditLog(tmp_path / "audit.jsonl"))
+    shutil.copy(config.POLICY_FILE, pol)
+    monkeypatch.setattr(config, "POLICY_FILE", pol)
+    monkeypatch.setattr(config, "_policy_cache", None)
+    monkeypatch.setattr(config, "_audit", audit.AuditLog(tmp_path / "audit.jsonl"))
     policy.policy()  # first load: not an event
 
     def edit(text: str) -> None:

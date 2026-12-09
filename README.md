@@ -360,7 +360,11 @@ with coverage, plus the Bronze gate, on every push.
 
 | Path | What |
 |---|---|
-| [mybroker/policy.py](mybroker/policy.py) | the broker: `decide`, `inspect`, `record`, `on_error` hooks |
+| [mybroker/policy.py](mybroker/policy.py) | the four hooks the kit calls: `decide`, `inspect`, `record`, `on_error` |
+| [mybroker/config.py](mybroker/config.py) | policy.yaml (hot-reloaded, one snapshot per decision), catalogue lookups, the audit log |
+| [mybroker/rules/](mybroker/rules/) | action and data-flow rules: `cloud`, `finance`, `hr`, `egress` (DLP, recipients, data that belongs to someone), `provenance` |
+| [mybroker/memory.py](mybroker/memory.py), [state.py](mybroker/state.py) | what `inspect()` learns from results; the per-run state |
+| [mybroker/verdict.py](mybroker/verdict.py), [explain.py](mybroker/explain.py) | most-severe-wins verdict and risk score; the plain-language explanation |
 | [mybroker/policy.yaml](mybroker/policy.yaml) | agent profiles, rules, risk weights (hot-reloaded) |
 | [mybroker/signals.py](mybroker/signals.py) | injection scoring, normalisation, DLP fingerprints, record parsing |
 | [mybroker/audit.py](mybroker/audit.py) | HMAC-chained + Ed25519-signed audit log; verify (--pubkey) / view (--explain) / OCSF export CLI |
