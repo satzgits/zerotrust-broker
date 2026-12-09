@@ -7,6 +7,7 @@ fakes a system/error message, or orders an action). It is one layer: the broker'
 
 import base64
 import binascii
+import functools
 import hashlib
 import ipaddress
 import re
@@ -141,9 +142,15 @@ def injection_score(text: str) -> tuple[int, list[str]]:
     return score, why
 
 
+_YAML_LOADER = getattr(yaml, "CSafeLoader", yaml.SafeLoader)  # the C parser when available: same rules, faster
+
+
+@functools.lru_cache(maxsize=64)
 def _load(output: str):
+    """Parse a tool result once: injection scoring, record memory and prose extraction all read the same result.
+    Callers only read the parsed value, so sharing the cached object is safe."""
     try:
-        return yaml.safe_load(output)
+        return yaml.load(output, Loader=_YAML_LOADER)  # a safe loader (chosen above), never the full one
     except yaml.YAMLError:
         return None
 
@@ -204,10 +211,7 @@ def fields(output: str) -> list[str]:
     Scoring field by field lets the broker mark only the injected field as attacker-controlled, while the rest of
     the result (bucket names, ids, statuses written by the system) stays usable as trusted data.
     """
-    try:
-        data = yaml.safe_load(output)
-    except yaml.YAMLError:
-        return [output]
+    data = _load(output)
     out: list[str] = []
 
     def walk(node) -> None:
