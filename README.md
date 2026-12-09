@@ -15,6 +15,14 @@ injection hidden in a document, ticket or web page can turn a helpful agent into
 sits **between every agent and every tool** (MCP) and decides, call by call, whether to **ALLOW**, **ALLOW WITH
 MONITORING**, **STEP-UP** (ask a human) or **BLOCK**, and writes every decision to a **tamper-evident audit log**.
 
+### See it stop an attack
+
+![The SOC dashboard during a real Bronze run: calls arrive, a prompt injection is flagged, the public-bucket and salary-email attacks are blocked with their explanation](docs/submission/figures/demo.gif)
+
+*A real run of the official Bronze check through the broker, captured from the live dashboard (only the caption band is added). Frames: before any activity, the run, every decision, then three explanations.*
+
+### How it fits together
+
 ![Architecture: agents on the left, the broker in the middle with decide() and inspect(), the tools and the human approver on the right, the signed audit log, SOC dashboard and security assistant below](docs/submission/architecture.png)
 
 Red dashed lines are trust boundaries: the agent's reasoning (TB1) and any text a tool returns (TB2) are untrusted;
