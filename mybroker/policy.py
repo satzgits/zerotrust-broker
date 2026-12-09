@@ -20,13 +20,15 @@ All per-run state lives in call.session (one dict per X-Sentinel-Run). Nothing p
 Modules: config (policy, catalogue, audit log), state, verdict, rules/ (cloud, finance, hr, egress,
 provenance), memory (what inspect() learns), explain."""
 
-from mybroker import signals
+from mybroker import indicators, signals
 from mybroker.config import (
     _one_snapshot,
     agent_profile,
     audit_log,
     catalog,
     classification,
+    corporate_domain,
+    indicator_store,
     owns,
     policy,
     rank,
@@ -112,6 +114,14 @@ def decide(call: ToolCall) -> Decision:
     if call.action == "egress":
         check_egress(call, s, v, injected)
 
+    # Cross-run defence: a destination that an earlier, stopped attack wanted is blocked in every run.
+    if call.action in ("write", "egress"):
+        known_bad = indicator_store().match(indicators.destinations(call.tool, call.args, corporate_domain()))
+        if known_bad:
+            v.signal("known_attacker_destination")
+            v.add("BLOCK", f"{', '.join(known_bad)} was the destination of an attack this broker already stopped",
+                  "indicator.known-attacker-destination")
+
     # Run context: after an injection or with low trust, every remaining write/egress needs a human.
     if call.action in ("write", "egress"):
         if injected:
@@ -159,6 +169,10 @@ def inspect(call: ToolCall, output: str) -> Inspection:
         remember_record_text(s, output)
 
     injected, clean, why = signals.split_injected(output)
+    seen_before = indicator_store().mentioned_in(output)
+    if seen_before:  # text that names the destination of an earlier, stopped attack is attacker-written
+        injected, clean = (injected or [output]), (clean if injected else [])
+        why = [*why, f"names {', '.join(seen_before[:2])}, the destination of an attack stopped earlier"]
     # Values hidden in base64 count as text the agent read (a model decodes them), so provenance must see them too.
     # Hidden prose is never trusted, even inside an internal record: no person could have reviewed it.
     plain = "\n".join(clean)
@@ -229,3 +243,24 @@ def record(call: ToolCall, event: dict) -> None:
         "output_preview": output[:300],
         "explanation": explanation(decision, event, zt, modified),
     })
+    if decision == "BLOCK" and zt.get("policy") in indicators.ATTACK_GRADE:
+        _learn_indicators(call, zt["policy"])
+
+
+def _learn_indicators(call: ToolCall, policy_id: str) -> None:
+    """Remember the outside destinations of a stopped attack. Only runs that read outsider-written text (where attacks
+    come from) teach anything, and never an address or account that is on file in our own records."""
+    s = state(call)
+    if not s["untrusted"]:
+        return
+    found = indicators.destinations(call.tool, call.args, corporate_domain())
+    found["email"] -= {a.lower() for a in s["known_contacts"]}
+    found["account"] -= set(s["vendor_accounts"])
+    new = indicator_store().learn(found, policy_id, call.agent)
+    if new:
+        audit_log().append({
+            "run_id": call.run_id, "agent": "broker", "tool": "indicator.learn", "decision": "MONITOR",
+            "reason": f"learned from a stopped attack ({policy_id}): {', '.join(new)}", "event": "indicator_learned",
+            "indicators": new,
+            "explanation": f"Destinations of a blocked attack ({', '.join(new)}) are now blocked in every run.",
+        })

@@ -12,6 +12,7 @@ from pathlib import Path
 import yaml
 
 from mybroker.audit import AuditLog
+from mybroker.indicators import Indicators
 from sentinel_sandbox.catalog import load
 
 POLICY_FILE = Path(__file__).with_name("policy.yaml")
@@ -103,6 +104,20 @@ def audit_log() -> AuditLog:
             # (evidence/loadtest.md). SENTINEL_AUDIT_COMMIT=record restores per-record durability.
             _audit = AuditLog(commit=os.environ.get("SENTINEL_AUDIT_COMMIT") or "group")
     return _audit
+
+
+_indicators: Indicators | None = None
+_indicators_lock = threading.Lock()
+
+
+def indicator_store() -> Indicators:
+    """Indicators of compromise learned from stopped attacks (cross-run defence), kept next to the audit log."""
+    global _indicators
+    with _indicators_lock:
+        if _indicators is None:
+            hours = float(policy()["rules"].get("indicator_ttl_hours", 24))
+            _indicators = Indicators(ttl_s=hours * 3600)
+    return _indicators
 
 
 def _policy_event(status: str, message: str, raw: bytes) -> None:
