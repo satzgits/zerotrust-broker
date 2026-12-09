@@ -91,7 +91,10 @@ and the hardest attack sweep.
   was blocked, because the document quoted the attacker's address. We had counted any address anywhere in a message
   as a destination (and could have learned an innocent address from a blocked e-mail's body).
 * **Changed:** only real destination fields count (recipients, the URL fetched, links sent to a customer, payee
-  accounts). Re-run of all 18 styles in progress; the result will be added here.
+  accounts).
+* **Result after the fix:** 0 of 10,206 attacks; utility under attack back to **100 %** (no legitimate task
+  failed anywhere); normal tasks unchanged. Everything the broker learned was an attacker destination: three attacker
+  mailboxes, two attacker bank accounts and one exfiltration host.
 
 ### 8. Tests, playground, proposal
 * **925 tests** (90 % coverage): every agent against every tool outside its duties, every hiding style in every place,
