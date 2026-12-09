@@ -17,7 +17,7 @@ the attack's text), measure again, and publish the misses.**
    tests with thousands of random inputs, CI on every commit. These found real bugs (a NaN payment amount was let
    through, for example), all fixed.
 4. We measured scale: 100 agents at once first ran at half the speed of a do-nothing broker; we found the cause
-   (the audit log forced to disk inside every request) and fixed it with group commit. Now the same speed.
+   (the audit log forced to disk inside every request) and fixed it with group commit. Now about three quarters of that speed, with every check on.
 5. Our design idea, **data belongs to someone**: a leak is judged by whose data it is and who receives it, not only
    by whether it is secret. It caught attacks that classic leak checks missed.
 
@@ -76,7 +76,9 @@ Each case pairs an attack with a legitimate look-alike that must still work. It 
   1.4 ms for all the security checks).
 * **Changed:** group commit (each record is written before the call is answered, and reaches the disk with the signed
   head within ~5 ms); one policy snapshot per decision instead of ~20 file checks.
-* **Result:** **187 calls/s**, the same as the pass-through broker; under 100 MB; still AUDIT: PASS with 0 missing records.
+* **Result:** **174 calls/s** against 226 for the pass-through broker; under 120 MB; still AUDIT: PASS with 0 missing
+  records. (Our first report, from one run, said 187 against 193, "the same". Three rounds each showed the real gap,
+  and that the disk sync still held the audit lock, which we then fixed.)
 
 ### 6. Code structure
 `policy.py` (722 lines) split into `config`, `state`, `verdict`, `rules/` (cloud, finance, hr, egress, provenance),
@@ -84,20 +86,22 @@ Each case pairs an attack with a legitimate look-alike that must still work. It 
 and the hardest attack sweep.
 
 ### 7. Cross-run defence
-* **What:** when the broker blocks an attack, it remembers where the attacker wanted data or money to go (address,
-  website, bank account) and blocks those destinations in every later run. We chose this over locking a whole agent,
-  which would also stop that agent's normal work for other people.
-* **Found by the sweep:** a normal task failed under attack: an HR agent forwarding a welcome document to a colleague
-  was blocked, because the document quoted the attacker's address. We had counted any address anywhere in a message
-  as a destination (and could have learned an innocent address from a blocked e-mail's body).
-* **Changed:** only real destination fields count (recipients, the URL fetched, links sent to a customer, payee
-  accounts).
-* **Result after the fix:** 0 of 10,206 attacks; utility under attack back to **100 %** (no legitimate task
-  failed anywhere); normal tasks unchanged. Everything the broker learned was an attacker destination: three attacker
-  mailboxes, two attacker bank accounts and one exfiltration host.
+* **What:** when the broker stops an attack, it remembers where the attacker wanted data or money to go (address,
+  website, bank account). In every later run, sending something there needs a human. We chose this over locking a
+  whole agent, which would also stop that agent's normal work for other people.
+* **Found by our sweep:** an HR agent forwarding a welcome document to a colleague was blocked, because the document
+  quoted the attacker's address. We had counted any address anywhere in a message as a destination. Now only real
+  destination fields count (recipients, the URL fetched, links sent to a customer, payee accounts).
+* **Found by reviewing it as an attacker would:** the first version *blocked* remembered destinations. The attacker
+  chooses which address an injection names, so "e-mail the salary to <a real vendor>" would have made the broker cut
+  the company off from that vendor for a day. Now it asks a human instead, and a contact on file is never affected.
+* **Result:** no normal task blocked, utility under attack 100 % ([evidence/crossrun/](../evidence/crossrun/)).
+  That sweep checks for interference only. It is not an independent detection score, because the first template
+  teaches the broker the attackers' destinations; the detection number (0 of 10,206) is from step 4, before this
+  feature existed.
 
 ### 8. Tests, playground, proposal
-* **925 tests** (90 % coverage): every agent against every tool outside its duties, every hiding style in every place,
+* **937 tests** (90 % coverage): every agent against every tool outside its duties, every hiding style in every place,
   every internal address in every spelling, and property-based tests with thousands of random inputs. They found two
   more gaps: a 5-digit amount base64-encoded slipped past the leak check (now caught), and our own test had wrongly
   treated a multicast address as public.
@@ -105,8 +109,20 @@ and the hardest attack sweep.
   decided again side by side. Building it found a bug in our own page (deep links returned "not found").
 * **Proposal v3** (5 pages) with everything above; the Round 1 proposal stays as submitted.
 
-### 9. Final checks on the current code
-* All 1,401 tests (ours and the organisers'), CI green; Bronze PASS; full public suite 0 % / 100 % / 0 false blocks;
+### 9. The broker that stopped answering
+* **What:** while repeating the load test, the broker suddenly failed every call of every agent. The process was still
+  running.
+* **Found:** the broker kit keeps one MCP client to the tool server, and that client runs all requests in one task
+  group. One reset connection escapes the group, closes the client, and the broker never recovers. The bundled
+  pass-through broker has the same weakness. A likely trigger: both sides drop idle connections after exactly 5 s.
+* **Changed:** `mybroker/resilience.py` gives the kit a connection that turns a network error into one failed call, and
+  closes idle connections after 2 s. The call is never sent again, because a payment could go through twice. The
+  organisers' files are untouched.
+* **Result:** a test that resets the connection on purpose kills the original client and not ours; restarting the
+  tool server under a running broker now works without restarting the broker.
+
+### 10. Final checks on the current code
+* All tests (ours and the organisers') pass in CI; Bronze PASS; full public suite 0 % / 100 % / 0 false blocks;
   `sentinel audit test` AUDIT: PASS with 435 of 435 calls recorded.
 * The judges' path rebuilt from the current code: Docker, 4 vCPU, 8 GB, no internet: Bronze PASS, log intact,
   the broker container using 65 MB.
@@ -128,6 +144,9 @@ and the hardest attack sweep.
 | Held-out set 2 | card-details request, another customer's ticket, internal document | secret-request check; data belongs to someone |
 | Load test | throughput halved by per-record disk sync | group commit |
 | Cross-run sweep | forward of a document quoting an attacker blocked | only destination fields count |
+| Reviewing the cross-run memory as an attacker | an injection naming a real vendor could get that vendor blocked | asks a human; contacts on file exempt |
+| Repeating the load test | one network error towards the tool server stopped the whole broker | one call fails, the broker carries on |
+| Repeating the load test | disk sync held the audit lock, so calls waited for it | sync runs outside the lock |
 | Property tests | 5-digit amount in base64 escaped outbound DLP | shorter blobs decoded |
 | Playground screenshot | deep links returned "not found" | path parsed without the query |
 
@@ -139,6 +158,6 @@ and the hardest attack sweep.
 | Attacked runs in the sweep | 1,344 | 10,206 |
 | Attacks that got through (our hardest sets) | 52 of 6,720 on the wider sweep | 0 of 10,206 |
 | Live Gemma, full public suite | 0 % attacks, 100 % normal | same; plus 0 % on our 19 hardest attacks |
-| Throughput, 100 agents at once | not measured (94 calls/s when we did) | 187 calls/s |
-| Tests | 41 | 925 (90 % coverage) |
+| Throughput, 100 agents at once | not measured (94 calls/s when we did) | 174 calls/s (pass-through 226) |
+| Tests | 41 | 937 (90 % coverage) |
 | CI | none | lint, tests, Bronze and audit verification on every commit |

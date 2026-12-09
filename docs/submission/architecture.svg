@@ -75,7 +75,7 @@
   <text x="705" y="438" text-anchor="middle" font-size="13" font-weight="700" fill="#1e3a8a">Per-run state (call.session)</text>
   <text x="705" y="458" text-anchor="middle" font-size="12" fill="#334155">highest classification read, taint,</text>
   <text x="705" y="474" text-anchor="middle" font-size="12" fill="#334155">DLP fingerprints, trust score</text>
-  <text x="705" y="494" text-anchor="middle" font-size="12" fill="#334155">nothing persists across runs</text>
+  <text x="705" y="494" text-anchor="middle" font-size="12" fill="#334155">kept after: stopped attacks' destinations</text>
 
   <!-- policy files -->
   <rect x="330" y="580" width="230" height="60" rx="10" fill="#f8fafc" stroke="#64748b"/>
@@ -132,7 +132,7 @@
   <text x="30" y="637" font-size="12" fill="#334155">docker compose: tools + broker + check</text>
   <text x="30" y="654" font-size="12" fill="#334155">fails closed on errors, except</text>
   <text x="30" y="671" font-size="12" fill="#334155">low-sensitivity reads (fail open)</text>
-  <text x="30" y="700" font-size="12" fill="#334155">+3.4 ms median overhead vs pass-through</text>
+  <text x="30" y="700" font-size="12" fill="#334155">+2.5 ms median overhead vs pass-through</text>
   <text x="30" y="735" font-size="12" font-weight="700" fill="#dc2626">red dashed = trust boundary: the broker is the</text>
   <text x="30" y="751" font-size="12" font-weight="700" fill="#dc2626">only path from an agent to a tool (TB3 = broker)</text>
   <!-- SOC: both bonus features read the same signed log -->

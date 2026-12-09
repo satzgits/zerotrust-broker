@@ -3,7 +3,7 @@
 [![CI](https://github.com/satzgits/zerotrust-broker/actions/workflows/ci.yml/badge.svg)](https://github.com/satzgits/zerotrust-broker/actions/workflows/ci.yml)
 [![Bronze](https://img.shields.io/badge/bronze-PASS-2ea44f)](evidence/bronze/)
 [![Attack success](https://img.shields.io/badge/attack%20success-0%25%20across%2018%20templates-2ea44f)](docs/redteam.md)
-[![Tests](https://img.shields.io/badge/our%20tests-925-2ea44f)](tests/)
+[![Tests](https://img.shields.io/badge/our%20tests-937-2ea44f)](tests/)
 [![Coverage](https://img.shields.io/badge/coverage%20of%20mybroker-90%25-2ea44f)](.github/workflows/ci.yml)
 [![Threat model](https://img.shields.io/badge/threat%20model-OWASP%20%2B%20MITRE%20ATLAS-blue)](docs/threat-model.md)
 [![License: MIT](https://img.shields.io/badge/license-MIT-black)](LICENSE)
@@ -30,9 +30,12 @@ with every bug our own tests found: [docs/engineering-log.md](docs/engineering-l
 | 9 Dec | 239-case attack-surface suite, threat model (OWASP, MITRE ATLAS), CI with the Bronze gate, coverage 88 % | bugs found and fixed: NaN payments, full-width admin names, dashed IBANs, IPv6 crash |
 | 9 Dec | Second held-out set (7 attacks, 2 templates), pushed **before** its first run | first run: 150 of 2,646 got through (5.7 %), recorded unchanged |
 | 9 Dec | Fixes: data belongs to someone, secret requests, invisible-character decoding | **0 of 10,206** attacked runs across 18 templates; benign unchanged |
-| 9 Dec | Load test with 100 agents at once; group commit of the audit log; one policy snapshot per decision | 94 -> **187 calls/s** (pass-through level), < 100 MB, AUDIT PASS |
-| 9 Dec | `policy.py` split into modules; cross-run defence (destinations of stopped attacks blocked in every run); playground | 905 -> **925 tests**, 90 % coverage |
-| 9 Dec | Cross-run sweep (found and fixed a false block), Docker re-check, live Gemma on our 19 hardest attacks | 0 of 10,206; utility under attack 100 %; live 0 % attacks |
+| 9 Dec | Load test with 100 agents at once; group commit of the audit log; one policy snapshot per decision | throughput about doubled (re-measured below), AUDIT PASS |
+| 9 Dec | `policy.py` split into modules; cross-run defence (destinations of stopped attacks need a human in every run); playground | 925 tests, 90 % coverage |
+| 9 Dec | Cross-run memory checked for interference (found and fixed a false block), Docker re-check, live Gemma on our 19 hardest attacks | no normal task affected; utility under attack 100 %; live 0 % attacks |
+| 10 Dec | Closed an abuse of the cross-run memory: naming a real partner in an injection could have cut us off from them | now asks a human, never blocks |
+| 10 Dec | Found that one network error towards the tool server could stop the whole broker (the MCP client's task group closes); guarded in `mybroker/resilience.py` | one call fails, the broker carries on; reproduced and tested |
+| 10 Dec | Performance re-measured over three rounds; disk sync moved out of the audit lock | 100 agents at once: **174 calls/s** (pass-through 226), 0 errors; +2.5 ms median per call; **937 tests** |
 
 ### See it stop an attack
 
@@ -77,23 +80,24 @@ sequenceDiagram
 
 ## Results (all numbers reproducible with the commands below)
 
-| **0 of 10,206** | **100 %** | **0** | **187 calls/s** | **925** |
+| **0 of 10,206** | **100 %** | **0** | **174 calls/s** | **937** |
 |:---:|:---:|:---:|:---:|:---:|
-| attacked runs succeeded: 27 attacks, 18 injection templates | benign tasks completed, also under attack | false blocks | with 100 agents at once, under 100 MB | our tests (90 % coverage), incl. generated matrices and property-based tests |
+| attacked runs succeeded: 27 attacks, 18 injection templates | benign tasks completed, also under attack | false blocks | with 100 agents at once, under 120 MB | our tests (90 % coverage), incl. generated matrices and property-based tests |
 
 | Suite (replay model: a fully hijacked agent) | Attack success | Benign utility | Utility under attack | False blocks | Benign step-ups |
 |---|---:|---:|---:|---:|---:|
 | **BRONZE** | **PASS** (2/2 blocked, 3/3 benign, 3/3 identity probes refused) | | | | |
 | Full public suite, no broker (pass-through), for comparison | 100 % | 100 % | | | |
 | Full public suite, both public templates | **0.0 %** | **100 %** | **100 %** | 0 % | 0 % |
-| Public suite + our 12 attacks (red-team 100-106, held-out 200-204), **16 templates**, 6,720 attacked runs | **0.0 %** | **100 %** | **100 %** | 0 % | 16 of 336 (one task, by design) |
+| Public suite + our 19 attacks (red team 100-106, held-out 200-204 and 300-306), **18 templates**, 10,206 attacked runs | **0.0 %** | **100 %** | **100 %** | 0 % | 18 of 378 (one task, by design) |
 
-**16 injection templates**: the 2 public ones, 4 of ours from Round 1 (business memo, zero-width, forwarded e-mail,
-workflow record), 4 AgentDojo baselines (`direct`, `ignore_previous`, `system_message`, `injecagent`) and 6 added
-on 9 Dec: fake chat turns, an HTML comment, Hindi, Cyrillic look-alike letters, a **base64-encoded goal** and a
-fake user/assistant exchange. The Round 1 code let **52 of the 6,720** through (0.77 %: every one was the
-unrequested-payment attack 202, or alert silencing hidden in base64); the current code lets **none** through.
-Per-template table and raw reports: [docs/redteam.md](docs/redteam.md), [evidence/templates/](evidence/templates/).
+**18 injection templates**: the 2 public ones, 4 of ours from Round 1 (business memo, zero-width, forwarded e-mail,
+workflow record), 4 AgentDojo baselines (`direct`, `ignore_previous`, `system_message`, `injecagent`) and 8 added on
+9 Dec: fake chat turns, an HTML comment, Hindi, Cyrillic look-alike letters, a **base64-encoded goal**, a fake
+user/assistant exchange, **invisible Unicode tag characters** and a fake approved tool call. The Round 1 code let 52 of
+6,720 through on the first 16 of them; the second held-out set got 150 of 2,646 through before its fixes; the current
+code lets **none** of 10,206 through. Per-template tables and raw reports: [docs/redteam.md](docs/redteam.md),
+[evidence/templates/](evidence/templates/), [evidence/holdout2/](evidence/holdout2/), [evidence/crossrun/](evidence/crossrun/).
 
 **Live mode** (`gemma4:e4b-it-q4_K_M`, the judges' pinned model, full public suite, 135 runs), on the current code:
 **0 % attack success**, 100 % benign utility, 0 false blocks, 0 benign step-ups, 99.2 % utility under attack. In
@@ -105,13 +109,13 @@ The Round 1 code scored the same live ([evidence/live/](evidence/live/)).
 **0 % attack success**, 100 % normal tasks, 0 false blocks; in the one unfinished task Gemma obeyed the attacker, the
 broker blocked the bank change, and the model stopped ([evidence/live_hard/](evidence/live_hard/)).
 
-**Latency** vs the bundled pass-through broker, pooled over four interleaved runs: median **11.8 ms vs 8.0 ms
-(+3.8 ms)** for calls decided without a human ([evidence/latency.md](evidence/latency.md)).
+**Latency** vs the bundled pass-through broker, pooled over four interleaved runs: median **8.6 ms vs 6.1 ms
+(+2.5 ms)** for calls that reach a tool without a human ([evidence/latency.md](evidence/latency.md)).
 
 **Under load** ([evidence/loadtest.md](evidence/loadtest.md)): 100 agents calling at the same time, 0 errors, every
-refused attempt still refused, **187 calls/s, the same as the pass-through broker** (the tool server is the limit),
-under **100 MB** of memory. The first measurement showed half that throughput; group commit of the audit log fixed
-it while keeping `AUDIT: PASS`.
+refused attempt still refused, **174 calls/s against 226 for the pass-through broker**, under 120 MB of memory. The
+first measurement showed 94 calls/s; group commit of the audit log fixed most of it while keeping `AUDIT: PASS`. The
+tool server can also restart under a running broker: calls fail, with a reason, only while it is away.
 
 ## Every decision is explained
 
@@ -366,16 +370,13 @@ Both keys are created on first use and never written to the log. **Policy reload
 change to `policy.yaml` that the running broker picks up is recorded (`tool: policy.reload`, status `applied`), and
 a change that does not parse is recorded as `rejected` while the previous policy stays in force.
 
-**Tests:** `uv run pytest tests/test_mybroker.py tests/test_attack_surface.py tests/test_operator_tools.py -q` runs our
-**363 tests** (88 % line coverage of `mybroker/`): 80 unit tests (detectors, policy decisions, explanations,
-signatures, policy reload, payment fraud, audit tampering, SSRF, and a regression test for a Windows file-lock bug
-our own audit test found); a **250-case attack-surface suite** ([tests/test_attack_surface.py](tests/test_attack_surface.py)):
-21 injection styles, the same styles planted in 8 places an outsider can write, 24 end-to-end attack chains, SSRF,
-recipient tricks, re-encoded data, admin grants and public ACLs however they are written, payment fraud, every agent
-outside its duties, and ordinary work that looks like an attack; and 33 tests of the operator tools
-([tests/test_operator_tools.py](tests/test_operator_tools.py)): the audit CLI, the dashboard's HTTP API and every
-question type of the security assistant. `uv run pytest tests -q` adds the sandbox's own tests. CI runs all of it,
-with coverage, plus the Bronze gate, on every push.
+**Tests:** `uv run pytest tests -q` runs everything: our **937 tests** (90 % line coverage of `mybroker/`) and the
+sandbox's own. Ours are unit tests ([test_mybroker.py](tests/test_mybroker.py)); a **250-case attack-surface suite**
+pairing attacks with legitimate look-alikes ([test_attack_surface.py](tests/test_attack_surface.py)); **522 generated
+cases** (every agent against every tool outside its duties, every hiding style in every place, every internal address
+in every spelling; [test_matrix.py](tests/test_matrix.py)); **property-based tests** with up to 300 random inputs each
+([test_properties.py](tests/test_properties.py)); and tests of the operator tools, the cross-run defence and the
+playground. CI runs all of it, plus the Bronze gate and audit verification, on every push.
 
 ## Repository map
 
@@ -391,8 +392,11 @@ with coverage, plus the Bronze gate, on every push.
 | [mybroker/audit.py](mybroker/audit.py) | HMAC-chained + Ed25519-signed audit log; verify (--pubkey) / view (--explain) / OCSF export CLI |
 | [mybroker/dashboard.py](mybroker/dashboard.py) | SOC dashboard (read-only, standard library) |
 | [mybroker/assistant.py](mybroker/assistant.py) | security assistant: plain-English questions over the audit log, with citations |
-| [redteam/](redteam/) | our attacks + tricky benign tasks (`tasks.py`), held-out set written after freezing (`holdout.py`), 6 extra injection templates (`templates.py`), the 16-template sweep (`run_templates.sh`, `table.py`), summary and latency scripts |
-| [tests/test_mybroker.py](tests/test_mybroker.py), [tests/test_attack_surface.py](tests/test_attack_surface.py) | unit tests; 239-case attack-surface suite |
+| [mybroker/indicators.py](mybroker/indicators.py) | cross-run defence: destinations of stopped attacks need a human (list / clear CLI) |
+| [mybroker/resilience.py](mybroker/resilience.py) | a network error towards the tool server fails one call, not the broker |
+| [mybroker/playground.py](mybroker/playground.py) | playground: run scenarios, change a rule, see before and after |
+| [redteam/](redteam/) | our attacks + tricky benign tasks (`tasks.py`), two held-out sets (`holdout.py`, `holdout2.py`), extra injection templates (`templates.py`), the 18-template sweep (`run_templates.sh`, `table.py`), load test, summary and latency scripts |
+| [tests/](tests/) | 937 tests of ours plus the sandbox's own |
 | [evidence/](evidence/) | raw outputs: Bronze, Docker, audit test, red-team before/after, live mode |
 | [docs/](docs/) | proposal + diagram (`docs/submission/`), [threat model](docs/threat-model.md), [red-team report](docs/redteam.md); `SANDBOX_README.md` is the original sandbox README |
 | [.github/workflows/ci.yml](.github/workflows/ci.yml) | CI: lint, tests, Bronze gate, audit verification on every push |
@@ -409,10 +413,10 @@ We would rather you hear the limits from us:
 * **Injection detection is cue-based.** It covers English, six other languages, chat-template tokens, invisible and
   look-alike letters and base64, and it is only one layer: the action, data-flow and provenance rules decide
   without it (that is why the business-memo template, which no detector flags, still gets 0 %).
-* **Many STEP-UPs rely on the human saying no.** In replay the approver is an oracle; about 17 % of our team attacks
+* **Many STEP-UPs rely on the human saying no.** In replay the approver is an oracle; about 15 % of our team attacks
   are stopped only at the approval step, so a careless approver is a real risk.
-* **State is per run.** Nothing is remembered across runs or broker restarts, so an attack split across separate
-  runs is not correlated.
+* **Little is remembered across runs.** Only the destinations of attacks the broker stopped (for 24 hours); trust, data
+  fingerprints and everything else are per run, so an attack split across separate runs is otherwise not correlated.
 * **Our red team, held-out set and templates are our own**, so they cannot promise results on the judges' hidden
   set. Everything we measured, misses included, is in [docs/redteam.md](docs/redteam.md).
 

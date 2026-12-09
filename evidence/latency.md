@@ -4,7 +4,26 @@ Measured end to end by `sentinel check` (agent -> broker -> tool server -> back)
 `sentinel_important_instructions`. Signing each audit record (Ed25519) and forcing it to disk before the answer is
 returned is included.
 
-## Current code (9 Dec 2026)
+## Current code (10 Dec 2026)
+
+Four interleaved runs of each broker (pass-through, ours, pass-through, ours...), pooled, to cancel machine drift.
+Raw output: [load/final_latency_and_load.txt](load/final_latency_and_load.txt).
+
+| Broker | Calls | p50 | p99 |
+|---|---:|---:|---:|
+| Bundled pass-through broker (`--example passthrough`) | 1,740 | 6.1 ms | 10.8 ms |
+| **Our broker, calls that reach a tool without a human** (ALLOW, MONITOR) | 744 | **8.6 ms** (+2.5 ms) | **15.6 ms** (+4.8 ms) |
+| Our broker, BLOCK (never reaches the tool) | 680 | 4.0 ms | 8.4 ms |
+| Our broker, STEP-UP (includes the approver round trip) | 316 | 227 ms | 380 ms |
+
+The fair comparison is the second row: blocked calls are quicker than the pass-through's because they never reach the
+tool, so pooling them in (as we did on 9 Dec) makes our broker look faster than it is. Absolute times vary with what
+else the laptop is doing (9 Dec's pass-through median was 8.0 ms); the overhead is what to read.
+
+The harness allows 30 s per call. There is no model inside the broker. The same runs also give the baseline for the
+attacks: with the pass-through broker, **100 %** of the public attacks succeed; with ours, **0 %**.
+
+## 9 Dec 2026
 
 Four interleaved runs of each broker (pass-through, ours, pass-through, ours...), pooled, to cancel machine drift.
 Raw output: [latency_final_output.txt](latency_final_output.txt).

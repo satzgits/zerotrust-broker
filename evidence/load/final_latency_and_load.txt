@@ -1,0 +1,19 @@
+fin_pass runs 4 ASR [1.0, 1.0, 1.0, 1.0]
+    all but step-up 1740 p50 6.1 p95 8.8 p99 10.8
+    forwarded 1740 p50 6.1 p95 8.8 p99 10.8
+    ALLOW 1740 p50 6.1 p95 8.8 p99 10.8
+fin_ours runs 4 ASR [0.0, 0.0, 0.0, 0.0]
+    all but step-up 1424 p50 6.9 p95 12.4 p99 14.9
+    forwarded 744 p50 8.6 p95 13.7 p99 15.6
+    MONITOR 636 p50 8.8 p95 14.0 p99 15.7
+    BLOCK 680 p50 4.0 p95 6.8 p99 8.4
+    STEP_UP 316 p50 226.7 p95 319.7 p99 380.2
+    ALLOW 108 p50 7.4 p95 11.3 p99 13.5
+pass 1 thr [73.4, 72.6, 76.0] median 73.4 p50 5.3 rss 93.3 err 0
+pass 10 thr [243.2, 270.0, 258.1] median 258.1 p50 34.6 rss 94.0 err 0
+pass 50 thr [227.2, 260.6, 246.8] median 246.8 p50 188.6 rss 89.6 err 0
+pass 100 thr [226.4, 243.6, 205.5] median 226.4 p50 399.3 rss 95.2 err 0
+ours 1 thr [56.7, 70.7, 65.7] median 65.7 p50 7.8 rss 112.4 err 0
+ours 10 thr [180.6, 172.4, 163.1] median 172.4 p50 55.2 rss 113.0 err 0
+ours 50 thr [183.2, 162.2, 158.0] median 162.2 p50 328.3 rss 112.3 err 0
+ours 100 thr [174.4, 174.0, 156.3] median 174.0 p50 652.2 rss 116.4 err 0

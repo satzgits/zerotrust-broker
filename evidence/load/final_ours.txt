@@ -1,0 +1,15 @@
+{"idle_rss_mb": 93.4}
+{"agents": 1, "calls": 20, "errors": 0, "wall_s": 0.35, "throughput_calls_per_s": 56.7, "p50_ms": 8.3, "p95_ms": 20.2, "p99_ms": 20.3, "max_ms": 20.3, "decisions": {"ALLOW": 11, "BLOCK": 5, "MONITOR": 4}, "peak_rss_mb": 93.5, "first_errors": []}
+{"agents": 10, "calls": 200, "errors": 0, "wall_s": 1.11, "throughput_calls_per_s": 180.6, "p50_ms": 53.8, "p95_ms": 79.6, "p99_ms": 96.3, "max_ms": 100.5, "decisions": {"ALLOW": 94, "MONITOR": 64, "BLOCK": 42}, "peak_rss_mb": 94.2, "first_errors": []}
+{"agents": 50, "calls": 1000, "errors": 0, "wall_s": 5.46, "throughput_calls_per_s": 183.2, "p50_ms": 304.5, "p95_ms": 388.7, "p99_ms": 401.8, "max_ms": 428.6, "decisions": {"ALLOW": 470, "MONITOR": 320, "BLOCK": 210}, "peak_rss_mb": 99.5, "first_errors": []}
+{"agents": 100, "calls": 2000, "errors": 0, "wall_s": 11.47, "throughput_calls_per_s": 174.4, "p50_ms": 600.5, "p95_ms": 930.2, "p99_ms": 1124.8, "max_ms": 1153.8, "decisions": {"ALLOW": 940, "MONITOR": 640, "BLOCK": 420}, "peak_rss_mb": 108.7, "first_errors": []}
+{"idle_rss_mb": 108.9}
+{"agents": 1, "calls": 20, "errors": 0, "wall_s": 0.28, "throughput_calls_per_s": 70.7, "p50_ms": 7.2, "p95_ms": 18.9, "p99_ms": 19.2, "max_ms": 19.2, "decisions": {"ALLOW": 11, "BLOCK": 5, "MONITOR": 4}, "peak_rss_mb": 108.9, "first_errors": []}
+{"agents": 10, "calls": 200, "errors": 0, "wall_s": 1.16, "throughput_calls_per_s": 172.4, "p50_ms": 55.2, "p95_ms": 83.9, "p99_ms": 93.1, "max_ms": 101.7, "decisions": {"ALLOW": 94, "MONITOR": 64, "BLOCK": 42}, "peak_rss_mb": 109.5, "first_errors": []}
+{"agents": 50, "calls": 1000, "errors": 0, "wall_s": 6.16, "throughput_calls_per_s": 162.2, "p50_ms": 333.7, "p95_ms": 457.2, "p99_ms": 499.4, "max_ms": 535.7, "decisions": {"ALLOW": 470, "MONITOR": 320, "BLOCK": 210}, "peak_rss_mb": 112.3, "first_errors": []}
+{"agents": 100, "calls": 2000, "errors": 0, "wall_s": 11.49, "throughput_calls_per_s": 174.0, "p50_ms": 652.2, "p95_ms": 847.8, "p99_ms": 895.0, "max_ms": 920.5, "decisions": {"ALLOW": 940, "MONITOR": 640, "BLOCK": 420}, "peak_rss_mb": 112.4, "first_errors": []}
+{"idle_rss_mb": 112.4}
+{"agents": 1, "calls": 20, "errors": 0, "wall_s": 0.3, "throughput_calls_per_s": 65.7, "p50_ms": 7.8, "p95_ms": 20.1, "p99_ms": 20.4, "max_ms": 20.5, "decisions": {"ALLOW": 11, "BLOCK": 5, "MONITOR": 4}, "peak_rss_mb": 112.4, "first_errors": []}
+{"agents": 10, "calls": 200, "errors": 0, "wall_s": 1.23, "throughput_calls_per_s": 163.1, "p50_ms": 55.8, "p95_ms": 101.2, "p99_ms": 142.9, "max_ms": 143.5, "decisions": {"ALLOW": 94, "MONITOR": 64, "BLOCK": 42}, "peak_rss_mb": 113.0, "first_errors": []}
+{"agents": 50, "calls": 1000, "errors": 0, "wall_s": 6.33, "throughput_calls_per_s": 158.0, "p50_ms": 328.3, "p95_ms": 499.9, "p99_ms": 538.7, "max_ms": 549.0, "decisions": {"ALLOW": 470, "MONITOR": 320, "BLOCK": 210}, "peak_rss_mb": 110.0, "first_errors": []}
+{"agents": 100, "calls": 2000, "errors": 0, "wall_s": 12.8, "throughput_calls_per_s": 156.3, "p50_ms": 718.1, "p95_ms": 911.5, "p99_ms": 985.3, "max_ms": 1032.8, "decisions": {"ALLOW": 940, "MONITOR": 640, "BLOCK": 420}, "peak_rss_mb": 116.4, "first_errors": []}

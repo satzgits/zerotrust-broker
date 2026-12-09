@@ -37,7 +37,7 @@
 <table class="meta">
   <tr><td>Competition</td><td>Techfest 2026-27, IIT Bombay × Zscaler: <i>ZeroTrust AI: Securing the Agentic Enterprise</i>, Round 1</td></tr>
   <tr><td>Team</td><td><b>Dev_Destroyer</b> (TM-2FD5B53CC53): Savith (lead), Anirudh</td></tr>
-  <tr><td>Document</td><td>Technical proposal, <b>version 3</b> (9 Dec 2026): everything since the Round 1 submission (tag <code>round1-final</code>) included</td></tr>
+  <tr><td>Document</td><td>Technical proposal, <b>version 3</b> (10 Dec 2026): everything since the Round 1 submission (tag <code>round1-final</code>) included</td></tr>
   <tr><td>Code</td><td>github.com/satzgits/zerotrust-broker (MIT); every number below has its raw output under <code>evidence/</code></td></tr>
 </table>
 <hr>
@@ -53,9 +53,9 @@ passes through our broker</b>, which checks it and answers with one of four deci
   <li><b>0 of 10,206</b> attacked runs succeed: 27 attacks (8 public, 19 of ours, 12 of them written as held-out sets) against
       every task under <b>18 injection styles</b>; <b>100 %</b> of normal tasks still done, <b>0 false blocks</b>.</li>
   <li><b>Live with Gemma 4</b> (the judges' model, 135 runs): 0 % attack success, 100 % normal tasks.</li>
-  <li><b>187 calls/s with 100 agents at once</b>, the same as the organisers' pass-through broker, in under 100 MB; median
-      overhead +3.8 ms per call.</li>
-  <li><b>925 tests</b> (90 % coverage), including generated matrices and property-based tests.</li>
+  <li><b>174 calls/s with 100 agents at once</b> (226 with the organisers' do-nothing broker), in under 120 MB; median
+      overhead +2.5 ms per call.</li>
+  <li><b>937 tests</b> (90 % coverage), including generated matrices and property-based tests.</li>
 </ul>
 
 <h2>1. Threat model</h2>
@@ -148,12 +148,12 @@ into four hooks:</p>
 and an <b>Ed25519 signature</b> over a public SHA-256 chain, so <b>anyone can verify the log with only our public key</b>. A signed
 head file catches records cut off the end. Logs export to OCSF for a SIEM.</p>
 <p><b>Cross-run defence.</b> When the broker blocks an attack, it remembers the attacker's outside destinations (address, host,
-bank account) for 24 hours; in every later run, of any agent, sending data or money there is blocked and text naming them is
-treated as attacker-written. It learns only from runs that read outsider text and never an address on file, so normal work is
-not interrupted. We chose this over quarantining an agent, which would punish its other users.</p>
+bank account) for 24 hours; in every later run, of any agent, sending data or money there needs a human and text naming them
+is treated as attacker-written. It asks rather than blocks, and never applies to a contact on file, because the attacker picks
+the address: blocking would let an injection cut us off from a real vendor. No normal task failed in our sweep.</p>
 <p><b>Deployment and scale.</b> One Docker image; <code>docker compose run --rm check</code> runs Bronze plus audit verification in one
 command. Audit records use <b>group commit</b>: each is written before the call is answered and reaches the disk with the signed
-head within ~5 ms, which doubled throughput under load. A <b>SOC dashboard</b> shows decisions, risk and trust live, and a
+head within ~5 ms, which nearly doubled throughput under load. A network error towards the tools fails one call, not the broker. A <b>SOC dashboard</b> shows decisions, risk and trust live, and a
 <b>security assistant</b> answers plain-English questions about the log, citing the records it used.</p>
 
 <div class="keep">
@@ -210,19 +210,19 @@ risk 100, trust 20, and the recommended remediation.</div>
       Now <b>0 of 10,206</b>, normal work unchanged.</li>
   <li><b>Tests and load.</b> A 250-case attack-surface suite, matrices generated from the policy, and property-based tests found real
       bugs (NaN payment amounts, full-width admin names, dashed IBANs, an IPv6 crash). A load test with 100 agents found our audit
-      writer halving throughput; group commit fixed it.</li>
+      writer halving throughput; group commit fixed it. Repeating it found that one broken connection stopped the whole broker: fixed and tested.</li>
 </ul>
-<div class="fig"><img src="figures/playground_before_after.png" style="width:78%" alt="Playground before and after a policy change"></div>
+<div class="fig"><img src="figures/playground_before_after.png" style="width:66%" alt="Playground before and after a policy change"></div>
 <div class="cap">Figure 3: The playground. The unrequested-payment attack under our policy (left: STEP-UP, with policy and
 remediation) and with the payment intent check switched off (right: MONITOR, outlined). Same engine, one rule changed.</div>
 
 <h2>7. What makes it different</h2>
 <ul>
   <li><b>Data belongs to someone:</b> leaks are judged by owner and recipient, not only by secrecy.</li>
-  <li><b>Learns from attacks it stops:</b> an attacker's destinations stay blocked across runs, without punishing normal work.</li>
+  <li><b>Learns from attacks it stops:</b> an attacker's destinations need a human in every later run, without punishing normal work.</li>
   <li><b>Attacker-proof facts:</b> trust in payees and contacts comes only from structured fields an attacker cannot write.</li>
   <li><b>Payment integrity, not just an allow-list:</b> a duplicate or inflated payment to a <i>real</i> vendor is still blocked.</li>
-  <li><b>Measured, honest red-teaming:</b> two held-out sets, published before running, misses reported with the fixes.</li>
+  <li><b>Measured, honest red-teaming:</b> two held-out sets, the second pushed to GitHub before its first run, misses reported with the fixes.</li>
   <li><b>Explained and provable:</b> every decision has a policy and remediation; the log is signed and publicly verifiable.</li>
   <li><b>Tested live</b> with the judges' model, not only in replay.</li>
   <li><b>An assistant that cannot hallucinate:</b> the security assistant answers only from audit records and cites every one.</li>
@@ -236,8 +236,8 @@ remediation) and with the payment intent check switched off (right: MONITOR, out
 <tr><td>27 attacks × 21 tasks × 18 injection styles (10,206 runs)</td><td><b>0 %</b> attacks; 100 % normal tasks; 0 false blocks</td></tr>
 <tr><td>Held-out set 2, first run (pushed before running)</td><td>5.7 % → 0 % after two generic checks</td></tr>
 <tr><td>Full public suite, live, Gemma 4 (135 runs)</td><td>0 % attacks, 100 % normal tasks, 0 false blocks</td></tr>
-<tr><td>100 agents at once</td><td>187 calls/s (pass-through: 193), 0 errors, under 100 MB</td></tr>
-<tr><td>Tests</td><td>925, 90 % line coverage of the broker</td></tr>
+<tr><td>100 agents at once</td><td>174 calls/s (pass-through: 226), 0 errors, under 120 MB</td></tr>
+<tr><td>Tests</td><td>937, 90 % line coverage of the broker</td></tr>
 </table>
 <p><b>Known limits.</b> The broker never sees the user's request, so intent is inferred; a model that <i>paraphrases</i> secret text
 is not caught by DLP; and our own attack sets, however wide, cannot promise results on a hidden set. Next: binding each run to

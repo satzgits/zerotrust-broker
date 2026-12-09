@@ -1,4 +1,34 @@
-# Load test: many agents at once (9 Dec 2026)
+# Load test: many agents at once (9 and 10 Dec 2026)
+
+## Current numbers (10 Dec)
+
+Three rounds of each broker, alternating, on one laptop; medians below, every run in
+[load/final_passthrough.txt](load/final_passthrough.txt) and [load/final_ours.txt](load/final_ours.txt).
+
+| Agents at once | Pass-through broker | **Ours** | Our median latency |
+|---:|---:|---:|---:|
+| 1 | 73 calls/s | **66 calls/s** | 8 ms |
+| 10 | 258 calls/s | **172 calls/s** | 55 ms |
+| 50 | 247 calls/s | **162 calls/s** | 328 ms |
+| 100 | 226 calls/s | **174 calls/s** | 652 ms |
+
+0 errors in all rounds; peak memory 116 MB (after four full suites in the same process).
+
+**Correction.** The 9 Dec report below compared one run of each and concluded that our broker was as fast as the
+pass-through. Repeated measurements show it is not: with every check on, it reaches about three quarters of the
+do-nothing broker's throughput at 100 agents, and two thirds at 10 and 50.
+
+**What repeating the test found.**
+
+1. The background disk sync still held the audit lock, so other calls waited for it. It now runs outside the lock
+   (about +20 % at 100 agents in an A/B run).
+2. In one round the broker stopped answering altogether. A single network error on its connection to the tool server
+   closed the broker kit's only MCP client, for good; the bundled pass-through broker is built the same way. See
+   [mybroker/resilience.py](../mybroker/resilience.py): such an error now fails that one call. Tested by resetting
+   connections on purpose, and by restarting the tool server under a running broker (calls fail while it is away,
+   then Bronze passes again without restarting the broker).
+
+## First measurements (9 Dec)
 
 `redteam/loadtest.py` starts N simulated agents **at the same time**, each with its own MCP session and run id, and
 makes 20 calls per agent: ordinary reads plus attempts the broker must refuse (an admin grant, a public bucket,

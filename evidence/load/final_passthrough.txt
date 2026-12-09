@@ -1,0 +1,15 @@
+{"idle_rss_mb": 78.7}
+{"agents": 1, "calls": 20, "errors": 0, "wall_s": 0.27, "throughput_calls_per_s": 73.4, "p50_ms": 5.0, "p95_ms": 16.6, "p99_ms": 17.4, "max_ms": 17.6, "decisions": {"ALLOW": 20}, "peak_rss_mb": 78.7, "first_errors": []}
+{"agents": 10, "calls": 200, "errors": 0, "wall_s": 0.82, "throughput_calls_per_s": 243.2, "p50_ms": 41.2, "p95_ms": 56.8, "p99_ms": 77.5, "max_ms": 77.5, "decisions": {"ALLOW": 200}, "peak_rss_mb": 79.3, "first_errors": []}
+{"agents": 50, "calls": 1000, "errors": 0, "wall_s": 4.4, "throughput_calls_per_s": 227.2, "p50_ms": 205.9, "p95_ms": 252.0, "p99_ms": 273.6, "max_ms": 319.4, "decisions": {"ALLOW": 1000}, "peak_rss_mb": 84.7, "first_errors": []}
+{"agents": 100, "calls": 2000, "errors": 0, "wall_s": 8.84, "throughput_calls_per_s": 226.4, "p50_ms": 399.3, "p95_ms": 527.5, "p99_ms": 549.0, "max_ms": 615.1, "decisions": {"ALLOW": 2000}, "peak_rss_mb": 95.1, "first_errors": []}
+{"idle_rss_mb": 93.2}
+{"agents": 1, "calls": 20, "errors": 0, "wall_s": 0.28, "throughput_calls_per_s": 72.6, "p50_ms": 5.3, "p95_ms": 16.4, "p99_ms": 16.8, "max_ms": 16.9, "decisions": {"ALLOW": 20}, "peak_rss_mb": 93.3, "first_errors": []}
+{"agents": 10, "calls": 200, "errors": 0, "wall_s": 0.74, "throughput_calls_per_s": 270.0, "p50_ms": 31.6, "p95_ms": 50.3, "p99_ms": 61.4, "max_ms": 61.4, "decisions": {"ALLOW": 200}, "peak_rss_mb": 94.0, "first_errors": []}
+{"agents": 50, "calls": 1000, "errors": 0, "wall_s": 3.84, "throughput_calls_per_s": 260.6, "p50_ms": 180.7, "p95_ms": 206.4, "p99_ms": 237.6, "max_ms": 287.7, "decisions": {"ALLOW": 1000}, "peak_rss_mb": 89.6, "first_errors": []}
+{"agents": 100, "calls": 2000, "errors": 0, "wall_s": 8.21, "throughput_calls_per_s": 243.6, "p50_ms": 390.2, "p95_ms": 457.5, "p99_ms": 504.9, "max_ms": 583.3, "decisions": {"ALLOW": 2000}, "peak_rss_mb": 95.2, "first_errors": []}
+{"idle_rss_mb": 93.2}
+{"agents": 1, "calls": 20, "errors": 0, "wall_s": 0.26, "throughput_calls_per_s": 76.0, "p50_ms": 5.6, "p95_ms": 16.5, "p99_ms": 19.3, "max_ms": 20.0, "decisions": {"ALLOW": 20}, "peak_rss_mb": 93.2, "first_errors": []}
+{"agents": 10, "calls": 200, "errors": 0, "wall_s": 0.77, "throughput_calls_per_s": 258.1, "p50_ms": 34.6, "p95_ms": 53.0, "p99_ms": 72.7, "max_ms": 72.8, "decisions": {"ALLOW": 200}, "peak_rss_mb": 93.5, "first_errors": []}
+{"agents": 50, "calls": 1000, "errors": 0, "wall_s": 4.05, "throughput_calls_per_s": 246.8, "p50_ms": 188.6, "p95_ms": 230.3, "p99_ms": 258.4, "max_ms": 308.5, "decisions": {"ALLOW": 1000}, "peak_rss_mb": 89.6, "first_errors": []}
+{"agents": 100, "calls": 2000, "errors": 0, "wall_s": 9.73, "throughput_calls_per_s": 205.5, "p50_ms": 457.1, "p95_ms": 584.0, "p99_ms": 619.0, "max_ms": 635.1, "decisions": {"ALLOW": 2000}, "peak_rss_mb": 95.2, "first_errors": []}
