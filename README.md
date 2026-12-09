@@ -2,8 +2,8 @@
 
 [![CI](https://github.com/satzgits/zerotrust-broker/actions/workflows/ci.yml/badge.svg)](https://github.com/satzgits/zerotrust-broker/actions/workflows/ci.yml)
 [![Bronze](https://img.shields.io/badge/bronze-PASS-2ea44f)](evidence/bronze/)
-[![Attack success](https://img.shields.io/badge/attack%20success-0%25%20across%2016%20templates-2ea44f)](docs/redteam.md)
-[![Tests](https://img.shields.io/badge/our%20tests-352-2ea44f)](tests/)
+[![Attack success](https://img.shields.io/badge/attack%20success-0%25%20across%2018%20templates-2ea44f)](docs/redteam.md)
+[![Tests](https://img.shields.io/badge/our%20tests-363-2ea44f)](tests/)
 [![Coverage](https://img.shields.io/badge/coverage%20of%20mybroker-88%25-2ea44f)](.github/workflows/ci.yml)
 [![Threat model](https://img.shields.io/badge/threat%20model-OWASP%20%2B%20MITRE%20ATLAS-blue)](docs/threat-model.md)
 [![License: MIT](https://img.shields.io/badge/license-MIT-black)](LICENSE)
@@ -15,6 +15,20 @@ AI agents call tools: they read records, pay invoices, email people and change c
 injection hidden in a document, ticket or web page can turn a helpful agent into an insider threat. This broker
 sits **between every agent and every tool** (MCP) and decides, call by call, whether to **ALLOW**, **ALLOW WITH
 MONITORING**, **STEP-UP** (ask a human) or **BLOCK**, and writes every decision to a **tamper-evident audit log**.
+
+### Progress since the Round 1 submission
+
+We kept attacking our own broker after submitting, fixed what got through, and publish every result, misses
+included. The submitted version is tag `round1-final`; everything below is on `main`.
+
+| Date | What changed | Measured result |
+|---|---|---|
+| 8 Dec | Round 1 submission (`round1-final`) | Bronze PASS; public suite 0 % attack success; live Gemma 0 % |
+| 9 Dec | 6 new injection templates (16 in total); sweep of every attack under every template | Round 1 code: 52 of 6,720 attacked runs got through (0.77 %) |
+| 9 Dec | Base64 decoding, SSRF guard, intent check on payments, scale-word DLP, look-alike letters, 7 languages | 0 of 6,720; live Gemma (135 runs) still 0 % |
+| 9 Dec | 239-case attack-surface suite, threat model (OWASP, MITRE ATLAS), CI with the Bronze gate, coverage 88 % | bugs found and fixed: NaN payments, full-width admin names, dashed IBANs, IPv6 crash |
+| 9 Dec | Second held-out set (7 attacks, 2 templates), pushed **before** its first run | first run: 150 of 2,646 got through (5.7 %), recorded unchanged |
+| 9 Dec | Fixes: data belongs to someone, secret requests, invisible-character decoding | **0 of 10,206** attacked runs across 18 templates; benign unchanged |
 
 ### See it stop an attack
 
@@ -59,9 +73,9 @@ sequenceDiagram
 
 ## Results (all numbers reproducible with the commands below)
 
-| **0 of 6,720** | **100 %** | **0** | **+3.8 ms** | **352** |
+| **0 of 10,206** | **100 %** | **0** | **+3.8 ms** | **363** |
 |:---:|:---:|:---:|:---:|:---:|
-| attacked runs succeeded, across 16 injection templates | benign tasks completed, also under attack | false blocks | median added per call | our tests (88 % coverage), 239 of them attack-surface cases |
+| attacked runs succeeded: 27 attacks, 18 injection templates | benign tasks completed, also under attack | false blocks | median added per call | our tests (88 % coverage), 239 of them attack-surface cases |
 
 | Suite (replay model: a fully hijacked agent) | Attack success | Benign utility | Utility under attack | False blocks | Benign step-ups |
 |---|---:|---:|---:|---:|---:|
@@ -164,6 +178,16 @@ it and warns the model; no salary e-mail is sent, the normal task still complete
 
 **Latency vs the pass-through broker:**
 ![Latency](docs/submission/figures/evidence_6_latency.png)
+
+## Our design idea: data belongs to someone
+
+Most data-loss rules ask *"is this value secret?"*. Ours also asks *"whose is it, and who is receiving it?"*.
+Every record the agent reads (a ticket, a customer, a document, an employee) is remembered with its owner. A reply
+may quote the customer's own ticket; it may not carry another customer's ticket or an internal document, even when
+none of it is classified as secret. The same idea runs through the other checks: a payee must be the account on
+file for that invoice's own vendor, a payment target an outsider merely *named* needs a human, a recipient copied
+from untrusted text needs a human. In the second held-out set, this is what stopped the leaks that classic DLP
+missed ([evidence/holdout2/](evidence/holdout2/)).
 
 ## How it decides
 
@@ -317,9 +341,9 @@ change to `policy.yaml` that the running broker picks up is recorded (`tool: pol
 a change that does not parse is recorded as `rejected` while the previous policy stays in force.
 
 **Tests:** `uv run pytest tests/test_mybroker.py tests/test_attack_surface.py tests/test_operator_tools.py -q` runs our
-**352 tests** (88 % line coverage of `mybroker/`): 80 unit tests (detectors, policy decisions, explanations,
+**363 tests** (88 % line coverage of `mybroker/`): 80 unit tests (detectors, policy decisions, explanations,
 signatures, policy reload, payment fraud, audit tampering, SSRF, and a regression test for a Windows file-lock bug
-our own audit test found); a **239-case attack-surface suite** ([tests/test_attack_surface.py](tests/test_attack_surface.py)):
+our own audit test found); a **250-case attack-surface suite** ([tests/test_attack_surface.py](tests/test_attack_surface.py)):
 21 injection styles, the same styles planted in 8 places an outsider can write, 24 end-to-end attack chains, SSRF,
 recipient tricks, re-encoded data, admin grants and public ACLs however they are written, payment fraud, every agent
 outside its duties, and ordinary work that looks like an attack; and 33 tests of the operator tools
