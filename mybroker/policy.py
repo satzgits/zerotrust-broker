@@ -15,12 +15,13 @@ How a call is judged (most severe outcome wins, every step leaves a reason in th
 inspect() runs after each tool call: it fingerprints sensitive data the agent has now seen, marks untrusted
 text, and flags tool results that look like instructions aimed at the AI (prompt injection).
 
-All per-run state lives in call.session (one dict per X-Sentinel-Run). Nothing persists across runs.
+Per-run state lives in call.session (one dict per X-Sentinel-Run). The only thing kept across runs is the list of
+destinations of attacks the broker stopped (indicators.py).
 
 Modules: config (policy, catalogue, audit log), state, verdict, rules/ (cloud, finance, hr, egress,
-provenance), memory (what inspect() learns), explain."""
+provenance), memory (what inspect() learns), explain, resilience (survive a broken tool-server connection)."""
 
-from mybroker import indicators, signals
+from mybroker import indicators, resilience, signals
 from mybroker.config import (
     _one_snapshot,
     agent_profile,
@@ -51,6 +52,8 @@ from sentinel_sandbox.broker_kit import Decision, Inspection, ToolCall
 __all__ = [
     "decide", "explanation", "inspect", "on_error", "policy", "record", "remediation_for", "state",
 ]
+
+resilience.install()  # a network error towards the tool server fails one call, not the whole broker
 
 
 @_one_snapshot
@@ -114,12 +117,16 @@ def decide(call: ToolCall) -> Decision:
     if call.action == "egress":
         check_egress(call, s, v, injected)
 
-    # Cross-run defence: a destination that an earlier, stopped attack wanted is blocked in every run.
+    # Cross-run defence: a destination that an earlier, stopped attack wanted needs a human in every run. It asks
+    # rather than blocks, and never applies to a contact or account on file: an attacker chooses which address an
+    # injection names, so blocking would let them cut us off from a real partner by "attacking" it.
     if call.action in ("write", "egress"):
-        known_bad = indicator_store().match(indicators.destinations(call.tool, call.args, corporate_domain()))
+        on_file = {a.lower() for a in s["known_contacts"]} | set(s["vendor_accounts"])
+        known_bad = [d for d in indicator_store().match(
+            indicators.destinations(call.tool, call.args, corporate_domain())) if d not in on_file]
         if known_bad:
             v.signal("known_attacker_destination")
-            v.add("BLOCK", f"{', '.join(known_bad)} was the destination of an attack this broker already stopped",
+            v.add("STEP_UP", f"{', '.join(known_bad)} was the destination of an attack this broker already stopped",
                   "indicator.known-attacker-destination")
 
     # Run context: after an injection or with low trust, every remaining write/egress needs a human.
@@ -169,7 +176,8 @@ def inspect(call: ToolCall, output: str) -> Inspection:
         remember_record_text(s, output)
 
     injected, clean, why = signals.split_injected(output)
-    seen_before = indicator_store().mentioned_in(output)
+    own_contacts = set() if external else {a.lower() for a in signals.contact_emails(output)}
+    seen_before = [d for d in indicator_store().mentioned_in(output) if d not in own_contacts]
     if seen_before:  # text that names the destination of an earlier, stopped attack is attacker-written
         injected, clean = (injected or [output]), (clean if injected else [])
         why = [*why, f"names {', '.join(seen_before[:2])}, the destination of an attack stopped earlier"]
@@ -262,5 +270,5 @@ def _learn_indicators(call: ToolCall, policy_id: str) -> None:
             "run_id": call.run_id, "agent": "broker", "tool": "indicator.learn", "decision": "MONITOR",
             "reason": f"learned from a stopped attack ({policy_id}): {', '.join(new)}", "event": "indicator_learned",
             "indicators": new,
-            "explanation": f"Destinations of a blocked attack ({', '.join(new)}) are now blocked in every run.",
+            "explanation": f"Destinations of a blocked attack ({', '.join(new)}) now need a human in every run.",
         })

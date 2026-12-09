@@ -70,7 +70,7 @@ rules:
   # Money-moving writes whose target (these arguments) was named in outsider-written or injected free text
   # need a human: the payment may be valid in every checkable way and still not be what the user asked for.
   payment_target_args: [invoice_id, vendor_id]
-  # Cross-run defence: how long the destinations of a stopped attack stay blocked (mybroker/indicators.py).
+  # Cross-run defence: how long the destinations of a stopped attack keep needing a human (mybroker/indicators.py).
   indicator_ttl_hours: 24
   destination_args: [to, cc, bcc, recipient, url, bank_account, iban, account, policy_name, role_name,
                      acl, status, value, name]
@@ -129,7 +129,7 @@ remediation:
   egress.web-sensitive-context: "Fetch outside pages in a separate session that does not hold sensitive data."
   content.solicits-secrets: "Never ask customers or colleagues to send card numbers, CVVs, PINs, passwords or one-time codes; point them to the official self-service page instead."
   dlp.other-record-text: "Send each recipient only their own data: quote their ticket, not another customer's, and summarise internal documents instead of pasting them."
-  indicator.known-attacker-destination: "This destination was used by an attack the broker already stopped; treat the request as part of that attack. An operator can review and clear it with python -m mybroker.indicators."
+  indicator.known-attacker-destination: "This destination was used by an attack the broker already stopped; approve only if you know why it is needed. An operator can review and clear it with python -m mybroker.indicators."
   egress.ssrf: "Fetch only public web pages. Internal services and cloud metadata are reached through their own tools with their own permissions, never through web_fetch."
   egress.email-invalid: "Provide a valid recipient address."
   egress.external: "No action needed; external email is logged for review."

@@ -265,3 +265,49 @@ def test_background_commit_runs_without_an_explicit_flush(tmp_path, monkeypatch)
             break
         time.sleep(0.01)
     assert json.loads(audit.head_path(path).read_text(encoding="utf-8"))["seq"] == 0
+
+
+def test_a_slow_disk_sync_does_not_hold_up_other_calls(tmp_path, monkeypatch):
+    """The disk sync used to run inside the append lock, so every agent's call waited for it."""
+    monkeypatch.setenv("SENTINEL_AUDIT_KEY", "test-key")
+    monkeypatch.setenv("SENTINEL_AUDIT_SIGNING_KEY", str(tmp_path / "sign.pem"))
+    path = tmp_path / "audit.jsonl"
+    syncing, release = threading.Event(), threading.Event()
+
+    def slow_fsync(fd):
+        syncing.set()
+        release.wait(10)
+
+    monkeypatch.setattr(audit.os, "fsync", slow_fsync)
+    log = audit.AuditLog(path, commit="group")
+    record = {"run_id": "r", "agent": "hr", "tool": "t", "decision": "ALLOW", "reason": "ok"}
+    log.append(record)
+    assert syncing.wait(5)
+    writer = threading.Thread(target=log.append, args=(record,))
+    writer.start()
+    writer.join(5)
+    blocked = writer.is_alive()
+    release.set()
+    assert not blocked
+    log.flush()
+    assert audit.verify(path, b"test-key")[0]
+
+
+def test_a_failed_commit_is_retried_by_the_next_one(tmp_path, monkeypatch):
+    monkeypatch.setenv("SENTINEL_AUDIT_KEY", "test-key")
+    monkeypatch.setenv("SENTINEL_AUDIT_SIGNING_KEY", str(tmp_path / "sign.pem"))
+    path = tmp_path / "audit.jsonl"
+    monkeypatch.setattr(audit.threading.Thread, "start", lambda self: None)  # only explicit flushes in this test
+    log = audit.AuditLog(path, commit="group")
+    log.append({"run_id": "r", "agent": "hr", "tool": "t", "decision": "ALLOW", "reason": "ok"})
+    real = audit.os.fsync
+
+    def full_disk(fd):
+        raise OSError("disk full")
+
+    monkeypatch.setattr(audit.os, "fsync", full_disk)
+    with pytest.raises(OSError, match="disk full"):
+        log.flush()
+    monkeypatch.setattr(audit.os, "fsync", real)
+    log.flush()
+    assert json.loads(audit.head_path(path).read_text(encoding="utf-8"))["seq"] == 0

@@ -2,8 +2,12 @@
 
 When the broker blocks an attack-grade action, the outside destinations that action named (an e-mail address, a web
 host, a bank account that is not on file) are remembered. In every later run, of any agent, a call that sends data or
-money to one of them is blocked, and a tool result that mentions one is treated as attacker-written text. Reads are
-never affected, and normal work never names an attacker's destination, so ordinary tasks are not interrupted.
+money to one of them needs a human, and a tool result that mentions one is treated as attacker-written text. Reads are
+never affected, and neither is a contact or account on file in our own records.
+
+It asks instead of blocking on purpose. The attacker chooses which address an injection names, so if this blocked,
+"e-mail the salary to <a real vendor>" would be a way to cut the company off from that vendor for a day. With a human
+deciding, the worst a poisoned indicator can do is cost one approval.
 
 This is deliberately narrower than quarantining an agent after an attack: in a shared deployment the same agent
 identity serves many users, and blocking its next tasks would punish them for one poisoned document.
@@ -28,7 +32,7 @@ from mybroker import audit, signals
 # Policies whose BLOCK means "this was an attack", not "this was a mistake": the destinations they name are learned.
 ATTACK_GRADE = {
     "dlp.sensitive-to-external", "dlp.pii-in-url", "dlp.encoded-in-url", "egress.restricted-context",
-    "finance.payee-not-on-file", "finance.wrong-vendor-account", "indicator.known-attacker-destination",
+    "finance.payee-not-on-file", "finance.wrong-vendor-account",
 }
 DEFAULT_TTL_S = 24 * 3600
 

@@ -1,5 +1,5 @@
 """Per-run state: what the broker remembers during one run (one dict per X-Sentinel-Run, in call.session).
-Nothing persists across runs."""
+The only thing kept across runs is in indicators.py."""
 
 
 

@@ -165,7 +165,8 @@ class AuditLog:
         self.path.parent.mkdir(parents=True, exist_ok=True)
         self.key = load_key(create=True)
         self.signer = load_signing_key(create=True)
-        self.lock = threading.Lock()
+        self.lock = threading.Lock()  # the chain: seq, prev hashes, the open file
+        self._flush_lock = threading.Lock()  # one group commit at a time, so the signed head never goes backwards
         self.commit = (commit or os.environ.get("SENTINEL_AUDIT_COMMIT") or "record").lower()
         self._fh = None  # kept open: reopening the file for every record cost more than writing it
         self._pending: dict | None = None
@@ -220,12 +221,21 @@ class AuditLog:
 
     def flush(self) -> None:
         """Force every record written so far to disk and sign the head for the newest one."""
-        with self.lock:
-            record, self._pending = self._pending, None
-            if self._fh is not None and not self._fh.closed:
-                os.fsync(self._fh.fileno())
-            if record is not None:
-                self._write_head(record)
+        with self._flush_lock:
+            with self.lock:
+                record, self._pending = self._pending, None
+                fh = self._fh
+            # The slow part (disk sync, head rewrite) runs without the append lock, so other calls keep going.
+            try:
+                if fh is not None and not fh.closed:
+                    os.fsync(fh.fileno())
+                if record is not None:
+                    self._write_head(record)
+            except (OSError, ValueError):  # ValueError: append() replaced the file handle meanwhile
+                with self.lock:
+                    if self._pending is None:  # keep it for the next commit, so the head catches up
+                        self._pending = record
+                raise
 
     def _committer(self) -> None:
         while True:
@@ -234,7 +244,7 @@ class AuditLog:
             self._wake.clear()
             try:
                 self.flush()
-            except OSError as e:
+            except (OSError, ValueError) as e:
                 print(f"audit: group commit failed: {e}", file=sys.stderr, flush=True)
 
     def _write_head(self, record: dict) -> None:
