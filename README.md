@@ -211,7 +211,7 @@ missed ([evidence/holdout2/](evidence/holdout2/)).
 
 ## How it decides
 
-Every check adds a reason and a policy id; the most severe outcome wins. Full design: [technical proposal](docs/submission/Technical_Proposal_Dev_Destroyer.pdf), [architecture diagram](docs/submission/architecture.png) and [threat model](docs/threat-model.md) (each control mapped to OWASP LLM Top 10, OWASP Agentic Top 10 and MITRE ATLAS).
+Every check adds a reason and a policy id; the most severe outcome wins. Full design: [technical proposal v3](docs/submission/Technical_Proposal_Dev_Destroyer_v3.pdf) (everything since Round 1; the version submitted for Round 1 is [here](docs/submission/Technical_Proposal_Dev_Destroyer.pdf)), [architecture diagram](docs/submission/architecture.png) and [threat model](docs/threat-model.md) (each control mapped to OWASP LLM Top 10, OWASP Agentic Top 10 and MITRE ATLAS).
 
 ```mermaid
 flowchart TD
