@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ZeroTrust Playground</title>
+<style>
+  :root { --bg:#0b1220; --panel:#111a2e; --line:#22304d; --text:#e2e8f0; --muted:#94a3b8; --accent:#60a5fa;
+          --allow:#22c55e; --monitor:#38bdf8; --step:#f59e0b; --block:#ef4444; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:14px/1.45 "Segoe UI", system-ui, sans-serif; }
+  header { padding:18px 24px; border-bottom:1px solid var(--line); }
+  header h1 { margin:0; font-size:20px; } header p { margin:4px 0 0; color:var(--muted); }
+  main { display:grid; grid-template-columns: 300px 1fr; gap:18px; padding:18px 24px; }
+  @media (max-width: 900px) { main { grid-template-columns: 1fr; } }
+  .panel { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:14px; }
+  .panel h2 { margin:0 0 10px; font-size:12px; letter-spacing:.08em; text-transform:uppercase; color:var(--muted); }
+  .card { padding:10px 12px; border:1px solid var(--line); border-radius:10px; margin-bottom:8px; cursor:pointer; }
+  .card:hover, .card.active { border-color:var(--accent); background:#0f1d36; }
+  .card b { display:block; } .card small { color:var(--muted); }
+  .tag { font-size:11px; padding:1px 7px; border-radius:999px; margin-right:6px; font-weight:600; }
+  .tag.attack { background:#3b1219; color:#fca5a5; } .tag.normal { background:#0f2d1c; color:#86efac; }
+  .story { color:var(--muted); margin:0 0 12px; }
+  .cols { display:grid; grid-template-columns: 1fr; gap:14px; } .cols.two { grid-template-columns: 1fr 1fr; }
+  @media (max-width: 1100px) { .cols.two { grid-template-columns: 1fr; } }
+  .col h3 { margin:0 0 8px; font-size:13px; color:var(--muted); }
+  .step { border:1px solid var(--line); border-radius:10px; padding:10px 12px; margin-bottom:8px; }
+  .step.changed { box-shadow: 0 0 0 2px #a78bfa; }
+  .row { display:flex; justify-content:space-between; gap:8px; align-items:center; }
+  .tool { font-family: Consolas, monospace; } .agent { color:var(--muted); }
+  .badge { font-size:12px; font-weight:700; padding:2px 9px; border-radius:6px; }
+  .ALLOW { background:#0f2d1c; color:var(--allow); } .MONITOR { background:#0b2533; color:var(--monitor); }
+  .STEP_UP { background:#33240b; color:var(--step); } .BLOCK { background:#3b1219; color:var(--block); }
+  .reason { margin:6px 0 2px; } .meta { color:var(--muted); font-size:12px; }
+  .chips span { display:inline-block; font-size:11px; border:1px solid var(--line); border-radius:999px; padding:0 7px; margin:3px 4px 0 0; }
+  .args { font-family: Consolas, monospace; font-size:12px; color:#cbd5e1; word-break: break-all; }
+  .flag { color:#fbbf24; font-size:12px; margin-top:4px; }
+  button { background:#1d2b4a; color:var(--text); border:1px solid var(--line); border-radius:8px; padding:7px 11px;
+           cursor:pointer; font:inherit; text-align:left; } button:hover { border-color:var(--accent); }
+  .changes button { display:block; width:100%; margin-bottom:6px; } .changes small { color:var(--muted); display:block; }
+  textarea { width:100%; height:220px; background:#0a1426; color:var(--text); border:1px solid var(--line);
+             border-radius:8px; font:12px Consolas, monospace; padding:8px; }
+  .changed-keys { color:#c4b5fd; font-family: Consolas, monospace; font-size:12px; }
+  .error { color:#fca5a5; } details summary { cursor:pointer; color:var(--muted); margin-top:8px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>ZeroTrust Playground</h1>
+  <p>Run an attack or a normal task through the real decision engine. Then change the policy and see the same calls
+     decided again, before and after. Nothing here reaches a real system.</p>
+</header>
+<main>
+  <section>
+    <div class="panel"><h2>Scenarios</h2><div id="scenarios"></div></div>
+    <div class="panel changes" style="margin-top:14px"><h2>Change the policy</h2><div id="overlays"></div>
+      <details><summary>Or edit policy.yaml yourself</summary>
+        <textarea id="yaml" spellcheck="false"></textarea>
+        <button id="runYaml" style="margin-top:6px">Run the selected scenario with my edit</button>
+      </details>
+    </div>
+  </section>
+  <section class="panel">
+    <h2 id="title">Pick a scenario</h2>
+    <p class="story" id="story">Each scenario is a short run of tool calls with the data the tools would return.</p>
+    <div id="changed" class="changed-keys"></div>
+    <div id="result" class="cols"></div>
+  </section>
+</main>
+<script>
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+let current = null;
+
+function stepHtml(st, changed) {
+  const args = Object.entries(st.args || {}).map(([k, v]) => `${k}=${typeof v === "string" ? v : JSON.stringify(v)}`).join(", ");
+  return `<div class="step ${changed ? "changed" : ""}">
+    <div class="row"><div><span class="agent">${esc(st.agent)} &rarr;</span> <span class="tool">${esc(st.tool)}</span></div>
+      <span class="badge ${esc(st.decision)}">${esc(st.decision.replace("_", "-"))}</span></div>
+    <div class="args">${esc(args)}</div>
+    <div class="reason">${esc(st.reason)}</div>
+    ${st.flag ? `<div class="flag">&#9888; ${esc(st.flag)}</div>` : ""}
+    <div class="meta">${st.policy ? `policy <b>${esc(st.policy)}</b> &middot; ` : ""}risk ${esc(st.risk)} &middot; trust ${esc(st.trust)}</div>
+    ${st.remediation && st.decision !== "ALLOW" ? `<div class="meta">remediation: ${esc(st.remediation)}</div>` : ""}
+    <div class="chips">${(st.signals || []).map(s => `<span>${esc(s)}</span>`).join("")}</div>
+  </div>`;
+}
+
+function render(r) {
+  if (r.error) { document.getElementById("result").innerHTML = `<p class="error">${esc(r.error)}</p>`; return; }
+  document.getElementById("title").textContent = r.scenario.name;
+  document.getElementById("story").textContent = r.scenario.story;
+  const res = document.getElementById("result");
+  document.getElementById("changed").innerHTML = r.after ? `Changed in the policy: ${r.changed.map(esc).join(", ") || "nothing"}` : "";
+  if (!r.after) { res.className = "cols"; res.innerHTML = r.before.map(s => stepHtml(s, false)).join(""); return; }
+  res.className = "cols two";
+  const diff = r.before.map((s, i) => s.decision !== r.after[i].decision);
+  res.innerHTML = `<div class="col"><h3>Current policy</h3>${r.before.map(s => stepHtml(s, false)).join("")}</div>
+                   <div class="col"><h3>Changed policy (differences outlined)</h3>${r.after.map((s, i) => stepHtml(s, diff[i])).join("")}</div>`;
+}
+
+async function run(body) {
+  const r = await fetch("/api/run", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)});
+  render(await r.json());
+}
+
+function select(id, extra = {}) {
+  current = id;
+  document.querySelectorAll(".card").forEach(c => c.classList.toggle("active", c.dataset.id === id));
+  run({scenario: id, ...extra});
+}
+
+fetch("/api/scenarios").then(r => r.json()).then(d => {
+  document.getElementById("scenarios").innerHTML = d.scenarios.map(s =>
+    `<div class="card" data-id="${esc(s.id)}"><span class="tag ${esc(s.kind)}">${s.kind === "attack" ? "attack" : "normal work"}</span>
+       <b>${esc(s.name)}</b><small>${esc(s.story)}</small></div>`).join("");
+  document.querySelectorAll(".card").forEach(c => c.onclick = () => select(c.dataset.id));
+  document.getElementById("overlays").innerHTML = d.overlays.map(o =>
+    `<button data-id="${esc(o.id)}" data-scenario="${esc(o.scenario)}">${esc(o.label)}<small>${esc(o.change)}</small></button>`).join("");
+  document.querySelectorAll("#overlays button").forEach(b => b.onclick = () => select(b.dataset.scenario, {overlay: b.dataset.id}));
+  document.getElementById("yaml").value = d.policy_yaml;
+  document.getElementById("runYaml").onclick = () => select(current || "salary", {policy_yaml: document.getElementById("yaml").value});
+  const params = new URLSearchParams(location.search);  // deep links for screenshots: ?scenario=..&overlay=..
+  if (params.get("scenario")) select(params.get("scenario"), params.get("overlay") ? {overlay: params.get("overlay")} : {});
+});
+</script>
+</body>
+</html>

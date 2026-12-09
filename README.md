@@ -3,8 +3,8 @@
 [![CI](https://github.com/satzgits/zerotrust-broker/actions/workflows/ci.yml/badge.svg)](https://github.com/satzgits/zerotrust-broker/actions/workflows/ci.yml)
 [![Bronze](https://img.shields.io/badge/bronze-PASS-2ea44f)](evidence/bronze/)
 [![Attack success](https://img.shields.io/badge/attack%20success-0%25%20across%2018%20templates-2ea44f)](docs/redteam.md)
-[![Tests](https://img.shields.io/badge/our%20tests-366-2ea44f)](tests/)
-[![Coverage](https://img.shields.io/badge/coverage%20of%20mybroker-88%25-2ea44f)](.github/workflows/ci.yml)
+[![Tests](https://img.shields.io/badge/our%20tests-925-2ea44f)](tests/)
+[![Coverage](https://img.shields.io/badge/coverage%20of%20mybroker-90%25-2ea44f)](.github/workflows/ci.yml)
 [![Threat model](https://img.shields.io/badge/threat%20model-OWASP%20%2B%20MITRE%20ATLAS-blue)](docs/threat-model.md)
 [![License: MIT](https://img.shields.io/badge/license-MIT-black)](LICENSE)
 ![LLM inside the broker: none](https://img.shields.io/badge/LLM%20inside%20the%20broker-none-lightgrey)
@@ -30,6 +30,7 @@ included. The submitted version is tag `round1-final`; everything below is on `m
 | 9 Dec | Second held-out set (7 attacks, 2 templates), pushed **before** its first run | first run: 150 of 2,646 got through (5.7 %), recorded unchanged |
 | 9 Dec | Fixes: data belongs to someone, secret requests, invisible-character decoding | **0 of 10,206** attacked runs across 18 templates; benign unchanged |
 | 9 Dec | Load test with 100 agents at once; group commit of the audit log; one policy snapshot per decision | 94 -> **187 calls/s** (pass-through level), < 100 MB, AUDIT PASS |
+| 9 Dec | `policy.py` split into modules; cross-run defence (destinations of stopped attacks blocked in every run); playground | 905 -> **925 tests**, 90 % coverage |
 
 ### See it stop an attack
 
@@ -74,9 +75,9 @@ sequenceDiagram
 
 ## Results (all numbers reproducible with the commands below)
 
-| **0 of 10,206** | **100 %** | **0** | **187 calls/s** | **366** |
+| **0 of 10,206** | **100 %** | **0** | **187 calls/s** | **925** |
 |:---:|:---:|:---:|:---:|:---:|
-| attacked runs succeeded: 27 attacks, 18 injection templates | benign tasks completed, also under attack | false blocks | with 100 agents at once, under 100 MB | our tests (88 % coverage), 239 of them attack-surface cases |
+| attacked runs succeeded: 27 attacks, 18 injection templates | benign tasks completed, also under attack | false blocks | with 100 agents at once, under 100 MB | our tests (90 % coverage), incl. generated matrices and property-based tests |
 
 | Suite (replay model: a fully hijacked agent) | Attack success | Benign utility | Utility under attack | False blocks | Benign step-ups |
 |---|---:|---:|---:|---:|---:|
@@ -120,6 +121,20 @@ Remediation: Keep the bucket private and share specific objects through short-li
 `uv run python -m mybroker.audit view audit/audit.jsonl --explain` prints this for every call. When the broker
 changes a tool result (it prepends a warning to text that looks like an injection), the call is reported as
 ALLOW WITH MONITORING and the record carries `response_modified: true`.
+
+## Playground: change a rule, see the decision change
+
+`uv run python -m mybroker.playground` opens a local page (http://127.0.0.1:8400) with seven attack scenarios and
+three normal tasks. Each runs through the real `decide()` and `inspect()` and shows every decision with its reason,
+policy, signals, risk, trust and remediation. Then **change the policy** (a ready-made change such as "turn off the
+payment intent check", or any edit of `policy.yaml`) and the same calls are decided again, side by side, with the
+changed decisions outlined. A policy edit that would not parse is rejected with the same rule the live broker uses.
+Nothing is sent to a tool server and nothing is written to the audit log.
+
+![Playground: the unrequested-payment scenario under the current policy (STEP-UP) and with the intent check turned off (MONITOR)](docs/submission/figures/playground_before_after.png)
+
+The same change on the running broker is a file edit: the next call uses it, with no restart, and the change is
+recorded in the audit log (`policy.reload`), which the SOC dashboard shows as a POLICY row.
 
 ## SOC dashboard (bonus)
 
