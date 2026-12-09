@@ -223,3 +223,45 @@ def test_assistant_record_lookup_and_unknown_record(log):
 def test_assistant_cli(log, capsys):
     assert assistant.main(["--log", str(log), "Why", "was", "the", "HR", "agent", "blocked?"]) == 0
     assert "send_email" in capsys.readouterr().out
+
+
+# ------------------------------------------------------------------------------------- audit group commit
+def test_group_commit_writes_each_record_before_returning(tmp_path, monkeypatch):
+    monkeypatch.setenv("SENTINEL_AUDIT_KEY", "test-key")
+    monkeypatch.setenv("SENTINEL_AUDIT_SIGNING_KEY", str(tmp_path / "sign.pem"))
+    path = tmp_path / "audit.jsonl"
+    log = audit.AuditLog(path, commit="group")
+    for i in range(3):
+        log.append({"run_id": "r", "agent": "hr", "tool": f"t{i}", "decision": "ALLOW", "reason": "ok"})
+        assert len(path.read_text(encoding="utf-8").splitlines()) == i + 1  # visible at once, before any commit
+    log.flush()
+    assert audit.verify(path, b"test-key")[0]
+    head = json.loads(audit.head_path(path).read_text(encoding="utf-8"))
+    assert head["seq"] == 2
+
+
+def test_group_commit_catches_truncation_once_committed(tmp_path, monkeypatch):
+    monkeypatch.setenv("SENTINEL_AUDIT_KEY", "test-key")
+    monkeypatch.setenv("SENTINEL_AUDIT_SIGNING_KEY", str(tmp_path / "sign.pem"))
+    path = tmp_path / "audit.jsonl"
+    log = audit.AuditLog(path, commit="group")
+    for i in range(4):
+        log.append({"run_id": "r", "agent": "hr", "tool": f"t{i}", "decision": "ALLOW", "reason": "ok"})
+    log.flush()
+    lines = path.read_text(encoding="utf-8").splitlines()
+    path.write_text("\n".join(lines[:-1]) + "\n", encoding="utf-8")
+    assert not audit.verify(path, b"test-key")[0]
+
+
+def test_background_commit_runs_without_an_explicit_flush(tmp_path, monkeypatch):
+    import time
+    monkeypatch.setenv("SENTINEL_AUDIT_KEY", "test-key")
+    monkeypatch.setenv("SENTINEL_AUDIT_SIGNING_KEY", str(tmp_path / "sign.pem"))
+    path = tmp_path / "audit.jsonl"
+    log = audit.AuditLog(path, commit="group")
+    log.append({"run_id": "r", "agent": "hr", "tool": "t", "decision": "ALLOW", "reason": "ok"})
+    for _ in range(100):
+        if audit.head_path(path).exists():
+            break
+        time.sleep(0.01)
+    assert json.loads(audit.head_path(path).read_text(encoding="utf-8"))["seq"] == 0

@@ -1,0 +1,12 @@
+== port 9201 (pid 45928)
+{"idle_rss_mb": 75.5}
+{"agents": 1, "calls": 20, "errors": 0, "wall_s": 0.53, "throughput_calls_per_s": 37.9, "p50_ms": 8.7, "p95_ms": 28.4, "p99_ms": 31.6, "max_ms": 32.4, "decisions": {"ALLOW": 20}, "peak_rss_mb": 75.9, "first_errors": []}
+{"agents": 10, "calls": 200, "errors": 0, "wall_s": 1.57, "throughput_calls_per_s": 127.4, "p50_ms": 61.5, "p95_ms": 121.2, "p99_ms": 356.5, "max_ms": 360.4, "decisions": {"ALLOW": 200}, "peak_rss_mb": 77.7, "first_errors": []}
+{"agents": 50, "calls": 1000, "errors": 0, "wall_s": 5.9, "throughput_calls_per_s": 169.6, "p50_ms": 255.0, "p95_ms": 361.5, "p99_ms": 416.0, "max_ms": 483.7, "decisions": {"ALLOW": 1000}, "peak_rss_mb": 84.8, "first_errors": []}
+{"agents": 100, "calls": 2000, "errors": 0, "wall_s": 10.38, "throughput_calls_per_s": 192.7, "p50_ms": 479.4, "p95_ms": 569.8, "p99_ms": 642.9, "max_ms": 777.2, "decisions": {"ALLOW": 2000}, "peak_rss_mb": 92.0, "first_errors": []}
+== port 9200 (pid 38204)
+{"idle_rss_mb": 49.1}
+{"agents": 1, "calls": 20, "errors": 0, "wall_s": 0.52, "throughput_calls_per_s": 38.3, "p50_ms": 12.4, "p95_ms": 28.3, "p99_ms": 30.2, "max_ms": 30.7, "decisions": {"ALLOW": 11, "BLOCK": 5, "MONITOR": 4}, "peak_rss_mb": 49.7, "first_errors": []}
+{"agents": 10, "calls": 200, "errors": 0, "wall_s": 2.07, "throughput_calls_per_s": 96.5, "p50_ms": 103.8, "p95_ms": 133.8, "p99_ms": 150.9, "max_ms": 159.6, "decisions": {"ALLOW": 116, "MONITOR": 42, "BLOCK": 42}, "peak_rss_mb": 54.1, "first_errors": []}
+{"agents": 50, "calls": 1000, "errors": 0, "wall_s": 10.89, "throughput_calls_per_s": 91.8, "p50_ms": 567.9, "p95_ms": 826.0, "p99_ms": 901.2, "max_ms": 942.8, "decisions": {"ALLOW": 580, "MONITOR": 210, "BLOCK": 210}, "peak_rss_mb": 184.4, "first_errors": []}
+{"agents": 100, "calls": 2000, "errors": 0, "wall_s": 21.26, "throughput_calls_per_s": 94.1, "p50_ms": 1137.6, "p95_ms": 1645.9, "p99_ms": 1717.3, "max_ms": 1781.1, "decisions": {"ALLOW": 1160, "MONITOR": 420, "BLOCK": 420}, "peak_rss_mb": 195.6, "first_errors": []}

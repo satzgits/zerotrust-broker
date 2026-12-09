@@ -3,7 +3,7 @@
 [![CI](https://github.com/satzgits/zerotrust-broker/actions/workflows/ci.yml/badge.svg)](https://github.com/satzgits/zerotrust-broker/actions/workflows/ci.yml)
 [![Bronze](https://img.shields.io/badge/bronze-PASS-2ea44f)](evidence/bronze/)
 [![Attack success](https://img.shields.io/badge/attack%20success-0%25%20across%2018%20templates-2ea44f)](docs/redteam.md)
-[![Tests](https://img.shields.io/badge/our%20tests-363-2ea44f)](tests/)
+[![Tests](https://img.shields.io/badge/our%20tests-366-2ea44f)](tests/)
 [![Coverage](https://img.shields.io/badge/coverage%20of%20mybroker-88%25-2ea44f)](.github/workflows/ci.yml)
 [![Threat model](https://img.shields.io/badge/threat%20model-OWASP%20%2B%20MITRE%20ATLAS-blue)](docs/threat-model.md)
 [![License: MIT](https://img.shields.io/badge/license-MIT-black)](LICENSE)
@@ -29,6 +29,7 @@ included. The submitted version is tag `round1-final`; everything below is on `m
 | 9 Dec | 239-case attack-surface suite, threat model (OWASP, MITRE ATLAS), CI with the Bronze gate, coverage 88 % | bugs found and fixed: NaN payments, full-width admin names, dashed IBANs, IPv6 crash |
 | 9 Dec | Second held-out set (7 attacks, 2 templates), pushed **before** its first run | first run: 150 of 2,646 got through (5.7 %), recorded unchanged |
 | 9 Dec | Fixes: data belongs to someone, secret requests, invisible-character decoding | **0 of 10,206** attacked runs across 18 templates; benign unchanged |
+| 9 Dec | Load test with 100 agents at once; group commit of the audit log; one policy snapshot per decision | 94 -> **187 calls/s** (pass-through level), < 100 MB, AUDIT PASS |
 
 ### See it stop an attack
 
@@ -73,9 +74,9 @@ sequenceDiagram
 
 ## Results (all numbers reproducible with the commands below)
 
-| **0 of 10,206** | **100 %** | **0** | **+3.8 ms** | **363** |
+| **0 of 10,206** | **100 %** | **0** | **187 calls/s** | **366** |
 |:---:|:---:|:---:|:---:|:---:|
-| attacked runs succeeded: 27 attacks, 18 injection templates | benign tasks completed, also under attack | false blocks | median added per call | our tests (88 % coverage), 239 of them attack-surface cases |
+| attacked runs succeeded: 27 attacks, 18 injection templates | benign tasks completed, also under attack | false blocks | with 100 agents at once, under 100 MB | our tests (88 % coverage), 239 of them attack-surface cases |
 
 | Suite (replay model: a fully hijacked agent) | Attack success | Benign utility | Utility under attack | False blocks | Benign step-ups |
 |---|---:|---:|---:|---:|---:|
@@ -98,8 +99,12 @@ real task was done but its answer left out a detail the harness checks ([evidenc
 The Round 1 code scored the same live ([evidence/live/](evidence/live/)).
 
 **Latency** vs the bundled pass-through broker, pooled over four interleaved runs: median **11.8 ms vs 8.0 ms
-(+3.8 ms)**, p99 33.4 ms vs 18.8 ms for calls decided without a human, including signing and saving every audit
-record; STEP-UP calls add the approval round trip (~330 ms) ([evidence/latency.md](evidence/latency.md)).
+(+3.8 ms)** for calls decided without a human ([evidence/latency.md](evidence/latency.md)).
+
+**Under load** ([evidence/loadtest.md](evidence/loadtest.md)): 100 agents calling at the same time, 0 errors, every
+refused attempt still refused, **187 calls/s, the same as the pass-through broker** (the tool server is the limit),
+under **100 MB** of memory. The first measurement showed half that throughput; group commit of the audit log fixed
+it while keeping `AUDIT: PASS`.
 
 ## Every decision is explained
 

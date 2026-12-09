@@ -31,6 +31,7 @@ CLI:
 """
 
 import argparse
+import atexit
 import hashlib
 import hmac
 import json
@@ -148,15 +149,30 @@ def _valid(pub: Ed25519PublicKey, sig: str, message: str) -> bool:
 
 
 # ------------------------------------------------------------------------------------------------------ writer
+GROUP_COMMIT_S = 0.005  # group-commit window: records reach the disk and the signed head within ~5 ms
+
+
 class AuditLog:
     """Append-only writer. Thread-safe; continues an existing chain after a restart."""
 
-    def __init__(self, path: str | Path | None = None) -> None:
+    def __init__(self, path: str | Path | None = None, commit: str | None = None) -> None:
+        """commit (or $SENTINEL_AUDIT_COMMIT):
+        "record" (default): every record and the signed head are forced to disk before append() returns.
+        "group": every record is written and flushed before append() returns, so it survives a broker crash; forcing
+            to disk and the signed head happen in the background every few milliseconds for all records written
+            since (group commit), so a slow disk sync does not hold up every other agent's call."""
         self.path = Path(path or os.environ.get("SENTINEL_AUDIT_LOG") or DEFAULT_LOG)
         self.path.parent.mkdir(parents=True, exist_ok=True)
         self.key = load_key(create=True)
         self.signer = load_signing_key(create=True)
         self.lock = threading.Lock()
+        self.commit = (commit or os.environ.get("SENTINEL_AUDIT_COMMIT") or "record").lower()
+        self._fh = None  # kept open: reopening the file for every record cost more than writing it
+        self._pending: dict | None = None
+        self._wake = threading.Event()
+        if self.commit == "group":
+            threading.Thread(target=self._committer, name="audit-group-commit", daemon=True).start()
+            atexit.register(self.flush)
         self.seq, self.prev, self.prev_hash = 0, GENESIS, GENESIS
         if self.path.exists():
             last = None
@@ -181,16 +197,45 @@ class AuditLog:
             record["hash"] = record_hash(self.prev_hash, record)
             record["sig"] = _sign(self.signer, record["hash"])
             record["mac"] = compute_mac(self.key, self.prev, record)
-            with self.path.open("a", encoding="utf-8") as f:
-                f.write(json.dumps(record, ensure_ascii=False, default=str) + "\n")
-                f.flush()
-                os.fsync(f.fileno())
+            if self._fh is None or self._fh.closed:
+                self._fh = self.path.open("a", encoding="utf-8")
+            try:
+                self._fh.write(json.dumps(record, ensure_ascii=False, default=str) + "\n")
+                self._fh.flush()
+                if self.commit != "group":
+                    os.fsync(self._fh.fileno())
+            except OSError:
+                self._fh = None  # reopen on the next record
+                raise
             # The record is durable: advance the chain before anything else can fail. (Bug found by our own audit
             # test: on Windows a virus scanner can briefly lock the head file; when replacing it raised, the chain
             # state was not advanced and the next record reused this seq.)
             self.seq, self.prev, self.prev_hash = self.seq + 1, record["mac"], record["hash"]
-            self._write_head(record)
+            if self.commit == "group":
+                self._pending = record
+                self._wake.set()
+            else:
+                self._write_head(record)
             return record
+
+    def flush(self) -> None:
+        """Force every record written so far to disk and sign the head for the newest one."""
+        with self.lock:
+            record, self._pending = self._pending, None
+            if self._fh is not None and not self._fh.closed:
+                os.fsync(self._fh.fileno())
+            if record is not None:
+                self._write_head(record)
+
+    def _committer(self) -> None:
+        while True:
+            self._wake.wait()
+            time.sleep(GROUP_COMMIT_S)  # let the records of other concurrent calls join this commit
+            self._wake.clear()
+            try:
+                self.flush()
+            except OSError as e:
+                print(f"audit: group commit failed: {e}", file=sys.stderr, flush=True)
 
     def _write_head(self, record: dict) -> None:
         head = {"seq": record["seq"], "mac": record["mac"], "ts": record["ts"], "hash": record["hash"]}

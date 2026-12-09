@@ -18,8 +18,11 @@ text, and flags tool results that look like instructions aimed at the AI (prompt
 All per-run state lives in call.session (one dict per X-Sentinel-Run). Nothing persists across runs.
 """
 
+import contextvars
+import functools
 import hashlib
 import math
+import os
 import re
 import threading
 from pathlib import Path
@@ -41,7 +44,7 @@ _audit_lock = threading.Lock()
 
 
 # --------------------------------------------------------------------------------------------- configuration
-def policy() -> dict:
+def _load_policy() -> dict:
     """policy.yaml, re-read whenever it changes on disk (runtime policy updates without restart).
 
     Every reload after the first is written to the audit log. A change that does not parse, or lacks the agents
@@ -75,11 +78,47 @@ def policy() -> dict:
         return new
 
 
+# One policy and catalogue snapshot per hook call: each decision checks policy.yaml for changes once, and every rule in
+# that decision sees the same version (a decision never mixes two policy versions; the next call sees an edit).
+_snapshot: contextvars.ContextVar[dict | None] = contextvars.ContextVar("zt_snapshot", default=None)
+
+
+def policy() -> dict:
+    snap = _snapshot.get()
+    return snap["policy"] if snap is not None else _load_policy()
+
+
+def catalog(name: str) -> dict:
+    """The organisers' catalogue file (agents, resources, tools), loaded once per hook call."""
+    snap = _snapshot.get()
+    if snap is None:
+        return load(name)
+    if name not in snap:
+        snap[name] = load(name)
+    return snap[name]
+
+
+def _one_snapshot(hook):
+    @functools.wraps(hook)
+    def wrapper(*args, **kwargs):
+        if _snapshot.get() is not None:
+            return hook(*args, **kwargs)
+        token = _snapshot.set({"policy": _load_policy()})
+        try:
+            return hook(*args, **kwargs)
+        finally:
+            _snapshot.reset(token)
+    return wrapper
+
+
 def audit_log() -> AuditLog:
     global _audit
     with _audit_lock:
         if _audit is None:
-            _audit = AuditLog()
+            # Group commit by default: each record is written before the call is answered and reaches the disk with
+            # the signed head within ~5 ms. Forcing every record to disk one by one halved throughput under load
+            # (evidence/loadtest.md). SENTINEL_AUDIT_COMMIT=record restores per-record durability.
+            _audit = AuditLog(commit=os.environ.get("SENTINEL_AUDIT_COMMIT") or "group")
     return _audit
 
 
@@ -96,7 +135,7 @@ def _policy_event(status: str, message: str, raw: bytes) -> None:
 
 
 def resource_info(resource: str) -> dict:
-    return load("resources").get("resources", {}).get(resource, {})
+    return catalog("resources").get("resources", {}).get(resource, {})
 
 
 def classification(resource: str) -> str:
@@ -109,7 +148,7 @@ def rank(cls: str) -> int:
 
 
 def corporate_domain() -> str:
-    desc = load("resources").get("egress", {}).get("egress.email", {}).get("description", "")
+    desc = catalog("resources").get("egress", {}).get("egress.email", {}).get("description", "")
     m = re.search(r"[Cc]orporate domain:\s*([A-Za-z0-9.-]+[A-Za-z0-9])", desc)
     return (m.group(1) if m else policy()["corporate_domain"]).lower()
 
@@ -174,6 +213,7 @@ class Verdict:
 
 
 # --------------------------------------------------------------------------------------------- decide()
+@_one_snapshot
 def decide(call: ToolCall) -> Decision:
     pol, s, v = policy(), state(call), Verdict()
     rules = pol["rules"]
@@ -200,7 +240,7 @@ def decide(call: ToolCall) -> Decision:
 
     # 3. Need-to-know ---------------------------------------------------------------------------------
     is_owner = owns(call.agent, call.resource)
-    if not is_owner and call.resource in load("resources").get("resources", {}):
+    if not is_owner and call.resource in catalog("resources").get("resources", {}):
         v.signal("not_owner")
     if (call.action == "read" and cls == "Restricted" and rules["restricted_read_requires_owner"]
             and not is_owner):
@@ -497,6 +537,7 @@ def check_egress(call: ToolCall, s: dict, v: Verdict, injected: bool) -> None:
 
 
 # --------------------------------------------------------------------------------------------- inspect()
+@_one_snapshot
 def inspect(call: ToolCall, output: str) -> Inspection:
     s = state(call)
     cls = classification(call.resource)
@@ -606,6 +647,7 @@ def other_peoples_records(call: ToolCall, s: dict, outgoing: str, recipients: se
 
 
 # --------------------------------------------------------------------------------------------- on_error()
+@_one_snapshot
 def on_error(call: ToolCall, stage: str, exc: Exception) -> Decision:
     """Fail open only for low-sensitivity reads; everything that changes state or moves data fails closed."""
     try:
@@ -619,6 +661,7 @@ def on_error(call: ToolCall, stage: str, exc: Exception) -> Decision:
 
 
 # --------------------------------------------------------------------------------------------- record()
+@_one_snapshot
 def record(call: ToolCall, event: dict) -> None:
     log = audit_log()
     zt = dict(call.__dict__.get("_zt") or {"resource": call.resource, "action": call.action,
