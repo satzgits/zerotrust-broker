@@ -34,3 +34,9 @@ jobs:
       - name: Logs on failure
         if: failure()
         run: tail -n 50 tools.log broker.log || true
+      - name: Stop the tool server and broker
+        if: always()
+        # They hold uv's cache lock; left running, setup-uv's cache cleanup waits for them and times out.
+        run: |
+          pkill -f "sentinel tools" || true
+          pkill -f "sentinel broker" || true
