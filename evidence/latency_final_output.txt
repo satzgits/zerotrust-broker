@@ -1,0 +1,3 @@
+lat_pass2: runs=4 calls=1740 | without step-up: n=1740 p50=8.0 ms p99=18.8 ms
+lat_ours2: runs=4 calls=1740 | without step-up: n=1424 p50=11.8 ms p99=33.4 ms | step-up n=316 p50=327 ms
+overhead (median, calls decided without a human): +3.8 ms; p99 +14.6 ms

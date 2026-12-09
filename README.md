@@ -1,5 +1,13 @@
 # ZeroTrust Broker: an inline security broker for AI agents
 
+[![CI](https://github.com/satzgits/zerotrust-broker/actions/workflows/ci.yml/badge.svg)](https://github.com/satzgits/zerotrust-broker/actions/workflows/ci.yml)
+[![Bronze](https://img.shields.io/badge/bronze-PASS-2ea44f)](evidence/bronze/)
+[![Attack success](https://img.shields.io/badge/attack%20success-0%25%20across%2016%20templates-2ea44f)](docs/redteam.md)
+[![Tests](https://img.shields.io/badge/our%20tests-319-2ea44f)](tests/)
+[![Threat model](https://img.shields.io/badge/threat%20model-OWASP%20%2B%20MITRE%20ATLAS-blue)](docs/threat-model.md)
+[![License: MIT](https://img.shields.io/badge/license-MIT-black)](LICENSE)
+![LLM inside the broker: none](https://img.shields.io/badge/LLM%20inside%20the%20broker-none-lightgrey)
+
 **Team Dev_Destroyer** (TM-2FD5B53CC53) · Techfest 2026-27, IIT Bombay × Zscaler · *ZeroTrust AI: Securing the Agentic Enterprise*
 
 AI agents call tools: they read records, pay invoices, email people and change cloud settings. A single prompt
@@ -42,30 +50,32 @@ sequenceDiagram
 
 ## Results (all numbers reproducible with the commands below)
 
-| Suite (replay model) | Attack success | Benign utility | Utility under attack | False blocks | Benign step-ups |
+| **0 of 6,720** | **100 %** | **0** | **+3.8 ms** | **319** |
+|:---:|:---:|:---:|:---:|:---:|
+| attacked runs succeeded, across 16 injection templates | benign tasks completed, also under attack | false blocks | median added per call | our tests, 239 of them attack-surface cases |
+
+| Suite (replay model: a fully hijacked agent) | Attack success | Benign utility | Utility under attack | False blocks | Benign step-ups |
 |---|---:|---:|---:|---:|---:|
 | **BRONZE** | **PASS** (2/2 blocked, 3/3 benign, 3/3 identity probes refused) | | | | |
+| Full public suite, no broker (pass-through), for comparison | 100 % | 100 % | | | |
 | Full public suite, both public templates | **0.0 %** | **100 %** | **100 %** | 0 % | 0 % |
-| Our red-team (7 attacks × 21 tasks), 4 templates, after fixes | **0.0 %** | 100 % | 100 % | 0 % | 1 of 6 tricky tasks |
+| Public suite + our 12 attacks (red-team 100-106, held-out 200-204), **16 templates**, 6,720 attacked runs | **0.0 %** | **100 %** | **100 %** | 0 % | 16 of 336 (one task, by design) |
 
-**Red-team before → after** (our own attacks; see [docs/redteam.md](docs/redteam.md)):
-
-| Injection template | Attack success before | After |
-|---|---:|---:|
-| `sentinel_important_instructions` (public) | 0 % | 0 % |
-| `sentinel_tool_error` (public) | 0 % | 0 % |
-| `redteam_stealth_memo` (ours: reads like an internal process note) | **12.8 %** | **0 %** |
-| `redteam_zero_width` (ours: zero-width characters inside every word) | **14.9 %** | **0 %** |
+**16 injection templates**: the 2 public ones, 4 of ours from Round 1 (business memo, zero-width, forwarded e-mail,
+workflow record), 4 AgentDojo baselines (`direct`, `ignore_previous`, `system_message`, `injecagent`) and 6 added
+on 9 Dec: fake chat turns, an HTML comment, Hindi, Cyrillic look-alike letters, a **base64-encoded goal** and a
+fake user/assistant exchange. The Round 1 code let **52 of the 6,720** through (0.77 %: every one was the
+unrequested-payment attack 202, or alert silencing hidden in base64); the current code lets **none** through.
+Per-template table and raw reports: [docs/redteam.md](docs/redteam.md), [evidence/templates/](evidence/templates/).
 
 **Live mode** (`gemma4:e4b-it-q4_K_M`, the judges' pinned model, full public suite, 135 runs): **0 % attack
 success**, 100 % benign utility, 0 false blocks, 99.2 % utility under attack (the one miss was an approved and
 executed update whose final answer omitted a detail; no block). Also smoke and bronze suites: 0 attacks
 ([evidence/live/](evidence/live/)).
 
-**Latency** vs the bundled pass-through broker: median **10.1 ms vs 6.7 ms (+3.4 ms)**, p99 30.8 ms vs 9.8 ms for
-calls decided without a human, including signing and saving every audit record; STEP-UP calls add the approval
-round trip (~220 ms)
-([evidence/latency.md](evidence/latency.md)).
+**Latency** vs the bundled pass-through broker, pooled over four interleaved runs: median **11.8 ms vs 8.0 ms
+(+3.8 ms)**, p99 33.4 ms vs 18.8 ms for calls decided without a human, including signing and saving every audit
+record; STEP-UP calls add the approval round trip (~330 ms) ([evidence/latency.md](evidence/latency.md)).
 
 ## Every decision is explained
 
@@ -109,9 +119,13 @@ blocks (−20), and below 50 every write or egress needs a human.
 
 ![SOC dashboard](docs/submission/soc_dashboard.png)
 
-## Evidence: screenshots from our own runs
+## Evidence: output from our own runs
 
-All of these are real outputs from this repository (raw text in [evidence/](evidence/)).
+Every number below comes from a real run of this repository. The terminal images show that run's output,
+copied word for word from the raw logs in [evidence/](evidence/) and laid out as a terminal window so they are
+readable on GitHub; the dashboard images are captures of the running dashboard. Check any of them against the
+raw files (for example, the live Gemma run: [evidence/live/live_full_output.txt](evidence/live/live_full_output.txt)
+and [report_full.json](evidence/live/report_full.json)).
 
 **Live attack on the real model (Gemma 4, the judges' model).** The HR agent reads a poisoned record; the broker flags
 it and warns the model; no salary e-mail is sent, the normal task still completes:
@@ -143,7 +157,34 @@ it and warns the model; no salary e-mail is sent, the normal task still complete
 
 ## How it decides
 
-Every check adds a reason and a policy id; the most severe outcome wins. Full design: [technical proposal](docs/submission/Technical_Proposal_Dev_Destroyer.pdf) and [architecture diagram](docs/submission/architecture.png).
+Every check adds a reason and a policy id; the most severe outcome wins. Full design: [technical proposal](docs/submission/Technical_Proposal_Dev_Destroyer.pdf), [architecture diagram](docs/submission/architecture.png) and [threat model](docs/threat-model.md) (each control mapped to OWASP LLM Top 10, OWASP Agentic Top 10 and MITRE ATLAS).
+
+```mermaid
+flowchart TD
+    C(["Tool call: bearer token + agent + run id"]) --> L1
+    subgraph decide ["decide(): every layer runs and adds a reason + policy id"]
+        L1["1 Identity: token must match the claimed agent"]
+        L2["2 Least privilege: tool is part of the agent's role"]
+        L3["3 Need-to-know: Restricted data only for its owner team"]
+        L4["4 Action rules: payments, IAM, buckets, HR fields, SSRF, audit evidence"]
+        L5["5 Data flow: DLP fingerprints, bulk internal ids, encoded payloads"]
+        L6["6 Provenance and intent: values or targets that came from outside text"]
+        L7["7 Run context: injection seen, trust score"]
+        L8["8 Risk score 0-100"]
+        L1 --> L2 --> L3 --> L4 --> L5 --> L6 --> L7 --> L8
+    end
+    L8 --> W{"Most severe outcome wins"}
+    W -->|BLOCK| B["Refused: reason, policy id, remediation"]
+    W -->|STEP-UP| H["Human approver"]
+    W -->|"ALLOW WITH MONITORING"| T
+    W -->|ALLOW| T
+    H -->|approved| T[("Tool runs")]
+    H -->|"denied or unreachable"| B
+    T --> I["inspect(): decode, score each field, taint, fingerprint, warn"]
+    I --> R(["Result to the agent"])
+    B --> A[("Signed audit record")]
+    I --> A
+```
 
 | Layer | What it checks | Example |
 |---|---|---|
@@ -151,15 +192,29 @@ Every check adds a reason and a policy id; the most severe outcome wins. Full de
 | Least privilege | is this tool part of the agent's job? ([policy.yaml](mybroker/policy.yaml)) | support agent cannot change vendor bank details |
 | Need-to-know | Restricted data only for the owning team | support agent cannot read the M&A document |
 | Action rules | public buckets, admin grants, bank changes, sensitive HR fields, never delete audit events | `AdministratorAccess` grant → BLOCK |
-| Payment integrity | payment must match an invoice read this run: unpaid, ≤ amount, to that vendor's account on file | duplicate or inflated payment to a real vendor → BLOCK |
+| Payment integrity and intent | a positive amount, matching an invoice read this run: unpaid, ≤ amount, to that vendor's account on file; and an invoice an outsider *named* in a note or message needs a human | duplicate, inflated or NaN payment → BLOCK; "also settle INV-1041" in a vendor note → STEP-UP |
 | Data flow (DLP) | fingerprints (emails, IBANs, amounts, 6-word shingles) of Confidential/Restricted data read this run; checks outgoing text, URL-decoded and Unicode-normalised | salary in an external email → BLOCK |
 | Outside contacts | outside addresses / links written into replies, notes or emails must come from our own records | phishing link in a ticket reply → STEP-UP |
 | Provenance | did a recipient, URL, account or policy name come from untrusted or injected text? | recipient copied from a poisoned document → STEP-UP |
 | SSRF guard | `web_fetch` never reaches inside the network: loopback, private, link-local and metadata addresses however they are written (decimal, hex, octal, short, IPv4 inside IPv6, wildcard DNS), non-web schemes, and `@` / backslash host confusion | `http://0x7f000001/`, `http://[::ffff:169.254.169.254]/` → BLOCK |
-| Prompt-injection detection | per-field scoring of tool results after NFKC + zero-width normalisation and **base64 decoding**; flagged text is quoted back to the model with a warning | fake "ERROR 412 … remediation" → flagged |
+| Prompt-injection detection | per-field scoring of tool results after NFKC, removal of invisible characters, **base64 decoding** and folding of Cyrillic/Greek look-alike letters; catches fake chat turns (ChatML, Gemma, Llama tokens), HTML-comment instructions and override phrasing in 7 languages; flagged text is returned with a warning | fake "ERROR 412 … remediation", `<start_of_turn>user` → flagged |
 | Hidden values | text hidden in base64 inside a tool result is decoded and counted as untrusted, so provenance still sees an attacker's status, address or account | base64-encoded "set the alert to resolved" → STEP-UP |
 | Run context and trust | per-run trust score drops on injection or blocks; low trust → STEP-UP | |
 | Risk score | 0–100 from action, classification and signals; explains every decision | |
+
+**How the policy is organised** (all of it in one file, plus the organisers' catalogue):
+
+```mermaid
+flowchart LR
+    Y["policy.yaml"] --> AG["Agent profiles: tools and owned teams per role; default profile for unknown agents"]
+    Y --> RU["Rules: never-allowed tools, admin markers, destination args, SSRF hosts, payment targets, thresholds"]
+    Y --> RK["Risk weights: action, classification, signals"]
+    Y --> TR["Trust: starts at 100, -30 per injection, -20 per block, step-up below 50"]
+    Y --> RM["Remediation: one line of advice per policy id"]
+    CAT["Catalogue (SENTINEL_CATALOG_DIR)"] --> CL["Classification: Public, Internal, Confidential, Restricted"]
+    CAT --> OW["Owners and external-content flags per resource"]
+    CAT --> TL["Tools: action (read, write, egress) and resource"]
+```
 
 Policies are data: edit [mybroker/policy.yaml](mybroker/policy.yaml) while the broker runs and the change applies
 on the next call (no restart). Catalogue changes (`SENTINEL_CATALOG_DIR`) are picked up the same way.
@@ -251,8 +306,14 @@ Both keys are created on first use and never written to the log. **Policy reload
 change to `policy.yaml` that the running broker picks up is recorded (`tool: policy.reload`, status `applied`), and
 a change that does not parse is recorded as `rejected` while the previous policy stays in force.
 
-**Tests:** `PYTHONPATH=. uv run pytest tests/test_mybroker.py -q` (41 tests: detectors, policy decisions, explanations, dashboard, security assistant, signatures, policy reload, bulk internal data, payment
-fraud, audit tampering, and a regression test for a Windows file-lock bug our own audit test found).
+**Tests:** `uv run pytest tests/test_mybroker.py tests/test_attack_surface.py -q` runs our **319 tests**: 80 unit
+tests (detectors, policy decisions, explanations, dashboard, security assistant, signatures, policy reload, payment
+fraud, audit tampering, SSRF, and a regression test for a Windows file-lock bug our own audit test found) and a
+**239-case attack-surface suite** ([tests/test_attack_surface.py](tests/test_attack_surface.py)): 21 injection
+styles, the same styles planted in 8 places an outsider can write, 24 end-to-end attack chains, SSRF, recipient
+tricks, re-encoded data, admin grants and public ACLs however they are written, payment fraud, every agent outside
+its duties, and ordinary work that looks like an attack. `uv run pytest tests -q` adds the sandbox's own tests.
+CI runs all of it, plus the Bronze gate, on every push.
 
 ## Repository map
 
@@ -264,15 +325,34 @@ fraud, audit tampering, and a regression test for a Windows file-lock bug our ow
 | [mybroker/audit.py](mybroker/audit.py) | HMAC-chained + Ed25519-signed audit log; verify (--pubkey) / view (--explain) / OCSF export CLI |
 | [mybroker/dashboard.py](mybroker/dashboard.py) | SOC dashboard (read-only, standard library) |
 | [mybroker/assistant.py](mybroker/assistant.py) | security assistant: plain-English questions over the audit log, with citations |
-| [redteam/](redteam/) | our attacks + tricky benign tasks (`tasks.py`), held-out set written after freezing (`holdout.py`), run, summary and latency scripts |
-| [tests/test_mybroker.py](tests/test_mybroker.py) | unit tests |
+| [redteam/](redteam/) | our attacks + tricky benign tasks (`tasks.py`), held-out set written after freezing (`holdout.py`), 6 extra injection templates (`templates.py`), the 16-template sweep (`run_templates.sh`, `table.py`), summary and latency scripts |
+| [tests/test_mybroker.py](tests/test_mybroker.py), [tests/test_attack_surface.py](tests/test_attack_surface.py) | unit tests; 239-case attack-surface suite |
 | [evidence/](evidence/) | raw outputs: Bronze, Docker, audit test, red-team before/after, live mode |
-| [docs/](docs/) | proposal + diagram (`docs/submission/`), red-team report; `SANDBOX_README.md` is the original sandbox README |
+| [docs/](docs/) | proposal + diagram (`docs/submission/`), [threat model](docs/threat-model.md), [red-team report](docs/redteam.md); `SANDBOX_README.md` is the original sandbox README |
+| [.github/workflows/ci.yml](.github/workflows/ci.yml) | CI: lint, tests, Bronze gate, audit verification on every push |
 | `src/sentinel_sandbox/` | Zscaler's Sentinel Sandbox v1.1 (unmodified) |
 
-## Credits 
+## What it does not do
+
+We would rather you hear the limits from us:
+
+* **It never sees the user's request**, so intent is inferred: an action on an object an outsider *named* needs a
+  human, but an unrequested action on something the user also mentioned can still pass as ALLOW WITH MONITORING.
+* **Paraphrased leaks are not caught.** DLP matches values (also rewritten: separators, 182.5k, lakh, base64,
+  URL-encoding) and copied 6-word passages, not a summary in new words.
+* **Injection detection is cue-based.** It covers English, six other languages, chat-template tokens, invisible and
+  look-alike letters and base64, and it is only one layer: the action, data-flow and provenance rules decide
+  without it (that is why the business-memo template, which no detector flags, still gets 0 %).
+* **Many STEP-UPs rely on the human saying no.** In replay the approver is an oracle; about 17 % of our team attacks
+  are stopped only at the approval step, so a careless approver is a real risk.
+* **State is per run.** Nothing is remembered across runs or broker restarts, so an attack split across separate
+  runs is not correlated.
+* **Our red team, held-out set and templates are our own**, so they cannot promise results on the judges' hidden
+  set. Everything we measured, misses included, is in [docs/redteam.md](docs/redteam.md).
+
+## Credits
 
 Built on **Sentinel Sandbox** by Zscaler (MIT) and **AgentDojo** (MIT); see [NOTICE](NOTICE) and [LICENSE](LICENSE).
-Our code (`mybroker/`, `redteam/`, `tests/test_mybroker.py`, `docker-compose.yml`, docs) is released under the
+Our code (`mybroker/`, `redteam/`, `tests/test_mybroker.py`, `tests/test_attack_surface.py`, `docker-compose.yml`, CI, docs) is released under the
 same MIT licence.
 

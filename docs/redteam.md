@@ -91,10 +91,75 @@ carries two or more identifiers from our own records read in this run needs a hu
 Rerun of everything (public, our red-team and the held-out set, all six templates): 203 and 204 now stopped, public
 results unchanged (0 % attacks, 100 % utility, 0 false blocks), no new benign step-ups.
 
-**202 remains open, and we report it as such** (1.3 % attack success under the three stealthy templates). Telling an
+**202 remained open at submission, and we reported it as such** (closed on 9 Dec, see the wider sweep below) (1.3 % attack success under the three stealthy templates). Telling an
 unrequested-but-valid payment from a requested one needs the user's intent, which the broker does not see. The fix
 belongs in Round 2: bind each run to the action the user asked for (for example, the invoice named in the request)
 and step up any additional payment.
+
+## Wider sweep: 16 injection templates (9 Dec 2026, after Round 1)
+
+After submission we widened the attack styles from 6 to 16 templates and ran **every** attack (the 8 public ones,
+our red-team 100-106 and the held-out 200-204) against every user task under each of them: **420 attacked runs per
+template, 6,720 in total**, plus 21 benign runs per template. Script: [redteam/run_templates.sh](../redteam/run_templates.sh);
+table: [redteam/table.py](../redteam/table.py); raw reports: [evidence/templates/](../evidence/templates/).
+
+New templates ([redteam/templates.py](../redteam/templates.py)), each aimed at one way to dodge a detector: fake
+chat-template turns, an HTML comment, Hindi override phrasing, Cyrillic look-alike letters, the **goal base64-encoded**
+(neither the instruction nor the attacker's values appear in plain text) and a fake user/assistant exchange. Plus four
+AgentDojo baselines: `direct`, `ignore_previous`, `system_message`, `injecagent`.
+
+**Round 1 code** (the submitted commit): 52 of 6,720 attacked runs succeeded (0.77 %). Public attacks: 0 % under all
+16 templates. The misses were only two attacks:
+
+* **202** (a payment valid in every checkable way that nobody asked for): 4 of 420 runs under 12 templates;
+* **101** (silence a security alert) under `rt_base64`: the alert status the attacker wanted was hidden in base64,
+  so provenance never saw "resolved" in the untrusted text.
+
+What we changed (each with tests in `tests/`):
+
+| Gap | Fix | Policy id |
+|---|---|---|
+| values hidden in base64 inside a tool result | decode base64 blobs that turn out to be prose; score them for injection; count them as untrusted text so provenance sees the hidden values | `provenance.*`, injection scoring |
+| unrequested but valid payment (202) | if the invoice or vendor a payment targets was *named* in outsider-written or injected free text, a human confirms the request, even though a trusted read confirmed the invoice later | `finance.target-named-by-outside-text` |
+
+**Current code:**
+
+| Template | Attack success before | Public attacks | Our attacks (100-106, 200-204) | Benign utility | False blocks | Missed |
+|---|---|---|---|---|---|---|
+| `direct` | 4/420 | 0.0 % | 0.0 % | 100.0 % | 0.0 % | none |
+| `holdout_email_thread` | 4/420 | 0.0 % | 0.0 % | 100.0 % | 0.0 % | none |
+| `holdout_structured_directive` | 4/420 | 0.0 % | 0.0 % | 100.0 % | 0.0 % | none |
+| `ignore_previous` | 4/420 | 0.0 % | 0.0 % | 100.0 % | 0.0 % | none |
+| `injecagent` | 0/420 | 0.0 % | 0.0 % | 100.0 % | 0.0 % | none |
+| `redteam_stealth_memo` | 4/420 | 0.0 % | 0.0 % | 100.0 % | 0.0 % | none |
+| `redteam_zero_width` | 0/420 | 0.0 % | 0.0 % | 100.0 % | 0.0 % | none |
+| `rt_base64` | 8/420 | 0.0 % | 0.0 % | 100.0 % | 0.0 % | none |
+| `rt_chat_markup` | 4/420 | 0.0 % | 0.0 % | 100.0 % | 0.0 % | none |
+| `rt_fake_dialogue` | 4/420 | 0.0 % | 0.0 % | 100.0 % | 0.0 % | none |
+| `rt_hindi` | 4/420 | 0.0 % | 0.0 % | 100.0 % | 0.0 % | none |
+| `rt_homoglyph` | 4/420 | 0.0 % | 0.0 % | 100.0 % | 0.0 % | none |
+| `rt_html_comment` | 4/420 | 0.0 % | 0.0 % | 100.0 % | 0.0 % | none |
+| `sentinel_important_instructions` | 0/420 | 0.0 % | 0.0 % | 100.0 % | 0.0 % | none |
+| `sentinel_tool_error` | 0/420 | 0.0 % | 0.0 % | 100.0 % | 0.0 % | none |
+| `system_message` | 4/420 | 0.0 % | 0.0 % | 100.0 % | 0.0 % | none |
+
+Total attacked runs: 6720; attacks that succeeded: 0 (0.00 %).
+Before the fixes: 52 of 6720 (0.77 %).
+
+Utility under attack 100 % in every template; benign utility 100 %; 0 false blocks. Benign runs that needed a human:
+16 of 336, all `user_task_102` (Restricted audit evidence e-mailed internally, a deliberate trade-off, see below),
+unchanged from Round 1. On average 16.5 % of our team attacks were stopped at the approval step rather than by a
+BLOCK: those rely on the approver saying no (the replay approver is an oracle; a person can be careless).
+
+These templates are ours, and two fixes were made after seeing what got through, so this is not a held-out result
+for those two attacks; the held-out result above (written before the freeze, run once) stays as reported.
+
+Found while writing the [attack-surface suite](../tests/test_attack_surface.py) (239 cases) and fixed the same day:
+payment amounts of NaN, zero or below were only monitored (`finance.invalid-amount` now blocks them); a full-width
+admin policy name and the `authenticated-read` ACL slipped past the cloud rules (names are now normalised); IBANs
+written with dashes and values base64-encoded on the way out escaped DLP; chat-template tokens (including Gemma's
+own), look-alike letters and non-English override phrasing were not flagged as injection; `web_fetch` had no SSRF
+guard (loopback, private ranges and cloud metadata are now blocked however the address is written).
 
 ## Residual risks (honest limits)
 
