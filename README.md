@@ -243,12 +243,9 @@ fraud, audit tampering, and a regression test for a Windows file-lock bug our ow
 | [docs/](docs/) | proposal + diagram (`docs/submission/`), red-team report; `SANDBOX_README.md` is the original sandbox README |
 | `src/sentinel_sandbox/` | Zscaler's Sentinel Sandbox v1.1 (unmodified) |
 
-## Credits and AI assistance
+## Credits 
 
 Built on **Sentinel Sandbox** by Zscaler (MIT) and **AgentDojo** (MIT); see [NOTICE](NOTICE) and [LICENSE](LICENSE).
 Our code (`mybroker/`, `redteam/`, `tests/test_mybroker.py`, `docker-compose.yml`, docs) is released under the
 same MIT licence.
 
-**AI-assisted development:** parts of this code and documentation were written with the help of an AI coding
-assistant (Claude, Anthropic). The team designed the approach, reviewed every change, ran all experiments, and
-is responsible for the result.
