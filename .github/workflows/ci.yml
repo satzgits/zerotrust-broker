@@ -1,0 +1,36 @@
+name: CI
+
+# On every push: lint, the unit tests (ours and the sandbox's), the official Bronze gate against our broker, and a
+# check that the audit log the broker wrote verifies with only its public key.
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.12"
+      - name: Install
+        run: uv sync --frozen
+      - name: Lint
+        run: uv run ruff check mybroker redteam tests
+      - name: Unit tests
+        run: uv run pytest tests -q
+      - name: Bronze gate (sentinel check --suite bronze)
+        run: |
+          uv run sentinel tools > tools.log 2>&1 &
+          for i in $(seq 1 60); do [ -s .sentinel/broker.token ] && break; sleep 1; done
+          uv run sentinel broker --module mybroker.policy > broker.log 2>&1 &
+          for i in $(seq 1 60); do curl -s -o /dev/null http://127.0.0.1:8200/mcp && break; sleep 1; done
+          uv run sentinel check --broker http://127.0.0.1:8200/mcp --suite bronze | tee bronze.txt
+          grep -q "BRONZE: PASS" bronze.txt
+      - name: Audit log verifies with the public key only
+        run: uv run python -m mybroker.audit verify audit/audit.jsonl --pubkey audit/audit.jsonl.pub
+      - name: Logs on failure
+        if: failure()
+        run: tail -n 50 tools.log broker.log || true
