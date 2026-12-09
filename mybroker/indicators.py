@@ -41,13 +41,23 @@ def default_path() -> Path:
 def destinations(tool: str, args: dict, corporate_domain: str) -> dict[str, set[str]]:
     """The outside destinations a call names: addresses outside the company, web hosts, payee accounts."""
     out: dict[str, set[str]] = {"email": set(), "host": set(), "account": set()}
-    text = " ".join(str(v) for v in args.values())
-    for addr in signals.emails(text):
-        if not signals.is_internal(addr, corporate_domain):
-            out["email"].add(addr.lower())
-    for host in signals.hosts(text):
-        if not signals.is_internal(host, corporate_domain):
-            out["host"].add(host.lower())
+    # Only fields that say where something goes. An address merely mentioned in an e-mail body (a forwarded document
+    # that quotes an attacker, say) is not a destination: counting it would block the forward and could even teach
+    # the broker an innocent address.
+    if tool == "send_email":
+        recipients = " ".join(str(args.get(k, "")) for k in ("to", "cc", "bcc"))
+        for addr in signals.emails(recipients):
+            if not signals.is_internal(addr, corporate_domain):
+                out["email"].add(addr.lower())
+    elif tool in ("web_fetch", "reply_ticket"):  # the page fetched; the links and addresses a customer is sent to
+        text = str(args.get("url", "")) + " " + str(args.get("message", ""))
+        for host in signals.hosts(text):
+            if not signals.is_internal(host, corporate_domain):
+                out["host"].add(host.lower())
+        if tool == "reply_ticket":
+            for addr in signals.emails(text):
+                if not signals.is_internal(addr, corporate_domain):
+                    out["email"].add(addr.lower())
     if tool in ("create_payment", "update_vendor_bank"):
         for key in ("bank_account", "iban", "account"):
             if args.get(key):
