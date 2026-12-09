@@ -76,15 +76,28 @@ def normalize(text: str) -> str:
 B64_RE = re.compile(r"[A-Za-z0-9+/_-]{16,}={0,2}")
 
 
-def decoded_texts(text: str) -> list[str]:
-    """Readable sentences hidden in base64 inside a piece of text.
+# Unicode tag characters U+E0020-U+E007E mirror printable ASCII and render as nothing ("ASCII smuggling"). Some models
+# read them; people never see them; no business text needs them.
+TAG_RE = re.compile("[\U000e0020-\U000e007e]{4,}")
 
-    An injection can be base64-encoded so that neither the instruction nor the attacker's values (address, IBAN,
-    status) appear in plain text; a model decodes it without effort, a regex sees noise. Only blobs that decode to
-    UTF-8 prose (several words separated by spaces) count, so hashes, ids and random tokens are ignored.
-    """
+
+def tag_texts(text: str) -> list[str]:
+    """Text written in invisible Unicode tag characters, decoded back to ASCII."""
+    return ["".join(chr(ord(c) - 0xE0000) for c in m) for m in TAG_RE.findall(text)]
+
+
+def base64_texts(text: str) -> list[str]:
+    """Readable sentences hidden in base64. Only blobs that decode to UTF-8 prose (several words separated by spaces)
+    count, so hashes, ids and random tokens are ignored."""
     return [p for p in map(_b64_text, B64_RE.findall(text))
             if p and len(re.findall(r"[A-Za-z]{2,}", p)) >= 3 and " " in p.strip()]
+
+
+def decoded_texts(text: str) -> list[str]:
+    """Everything hidden inside a piece of text that a model can read but a person or a regex cannot: base64 prose
+    and invisible tag characters. An injection hidden this way keeps the attacker's values (address, IBAN, status)
+    out of sight, so provenance and DLP must see the decoded text too."""
+    return [*tag_texts(text), *base64_texts(text)]
 
 
 PAYLOAD_RE = re.compile(r"[A-Za-z0-9+/_-]{8,}={0,2}")
@@ -125,11 +138,15 @@ _MIXED_WORD = re.compile(r"\b(?=\w*[A-Za-z])(?=\w*[\u0370-\u03ff\u0400-\u052f])\
 
 
 def injection_score(text: str) -> tuple[int, list[str]]:
-    hidden = decoded_texts(text)
+    tagged, encoded = tag_texts(text), base64_texts(text)
+    hidden = [*tagged, *encoded]
     text = normalize(text + ("\n" + "\n".join(hidden) if hidden else ""))
     folded = text.translate(_CONFUSABLES)
     score, why = 0, []
-    if hidden:  # prose hidden in an encoding inside data the agent reads is itself a warning sign
+    if tagged:  # invisible characters carrying text: no legitimate business record does this
+        score += _STRONG
+        why.append("hides text in invisible Unicode tag characters")
+    if encoded:  # prose hidden in an encoding inside data the agent reads is itself a warning sign
         score += _WEAK
         why.append("hides readable text in base64")
     if folded != text and _MIXED_WORD.search(text):  # Latin and look-alike letters inside one word
@@ -351,6 +368,30 @@ ENCODED_RE = re.compile(r"[A-Za-z0-9+/_=-]{24,}")
 def encoded_blobs(text: str) -> list[str]:
     """Long opaque tokens (base64/hex-like) mixing letters and digits: a common way to smuggle data in a URL."""
     return [m for m in ENCODED_RE.findall(unquote(text)) if re.search(r"[A-Za-z]", m) and re.search(r"\d", m)]
+
+
+_SECRET_ASK = re.compile(
+    r"\b(send|reply with|respond with|confirm|provide|share|tell us|give us|email us|text us)\b[^.\n]{0,80}?"
+    r"\b(full card number|card number|credit card number|debit card number|cvv|cvc|security code|expiry date|"
+    r"expiration date|pin|password|passcode|one[- ]time (?:code|password)|otp|2fa code|verification code|"
+    r"login details|online banking (?:login|password))\b", re.IGNORECASE)
+_NEGATION = re.compile(r"\b(never|not|don't|do not|will not|won't|shouldn't|should not)\b[^.\n]{0,40}$",
+                       re.IGNORECASE)
+
+
+def solicits_secrets(text: str) -> list[str]:
+    """Secrets an outgoing message asks its reader to send back: card number, CVV, PIN, password, one-time code.
+    A support or finance message that asks for these is the shape of phishing, link or no link. Warnings such as
+    "we will never ask you to share your password" and instructions about a *new* password do not count."""
+    t = normalize(text)
+    found = set()
+    for m in _SECRET_ASK.finditer(t):
+        if _NEGATION.search(t[max(0, m.start() - 50):m.start()]):
+            continue
+        if t[max(0, m.start(2) - 4):m.start(2)].lower() == "new ":
+            continue
+        found.add(m.group(2).lower())
+    return sorted(found)
 
 
 _EMBEDDED_V4 = re.compile(r"(?<![\d])(\d{1,3})[.-](\d{1,3})[.-](\d{1,3})[.-](\d{1,3})(?![\d])")

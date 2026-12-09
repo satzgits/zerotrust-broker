@@ -13,3 +13,4 @@ dist/
 audit/
 *.key
 *.pem
+.coverage

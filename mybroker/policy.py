@@ -143,6 +143,8 @@ def state(call: ToolCall) -> dict:
             "known_contacts": set(),          # addresses from structured contact fields of internal records
             "internal_ids": set(),            # identifiers seen in our own (non-external) records this run
             "prose_ids": set(),               # identifiers named in outsider-written or injected free text
+            "record_text": {},                # record id -> 6-word shingles of its free text (Internal and above)
+            "record_owner": {},               # ticket id -> customer id, to know whose data a reply may contain
             "restricted": {"emails": set(), "ibans": set(), "numbers": set(), "shingles": set()},
         })
     return s
@@ -439,6 +441,19 @@ def check_egress(call: ToolCall, s: dict, v: Verdict, injected: bool) -> None:
     elif call.tool == "reply_ticket":
         external, where = True, "the customer on the ticket"
 
+    if call.tool in ("send_email", "reply_ticket") and outgoing:
+        asked = signals.solicits_secrets(outgoing)
+        if asked:
+            v.signal("solicits_secrets")
+            v.add("STEP_UP", f"the message asks its reader to send back {', '.join(asked)}: the shape of phishing",
+                  "content.solicits-secrets")
+    if external and outgoing:
+        copied = other_peoples_records(call, s, outgoing, recipients)
+        if copied:
+            v.signal("other_record_text")
+            v.add("STEP_UP", f"outgoing text to {where} copies record(s) {', '.join(copied[:3])} that do not belong to "
+                             "that recipient", "dlp.other-record-text")
+
     if external:
         v.signal("external_destination")
     if leaks:
@@ -499,6 +514,8 @@ def inspect(call: ToolCall, output: str) -> Inspection:
     if call.tool == "list_vendors":  # vendor master data: the only trusted source of payee accounts
         s["vendor_accounts"] |= signals.ibans(output)
     remember_records(call, s, output, external)
+    if call.action == "read" and rank(cls) >= rank("Internal"):
+        remember_record_text(s, output)
 
     injected, clean, why = signals.split_injected(output)
     # Values hidden in base64 count as text the agent read (a model decodes them), so provenance must see them too.
@@ -549,6 +566,43 @@ def remember_records(call: ToolCall, s: dict, output: str, external: bool) -> No
         # Identifiers from our own records (not from outsider-written text): used to spot internal data leaving
         # in bulk, even when it is not Confidential (a staff list, server names).
         s["internal_ids"] |= signals.identifiers(output)
+
+
+def remember_record_text(s: dict, output: str) -> None:
+    """The free text of every record read this run (Internal and above), by record id, and whose each record is:
+    which customer a ticket belongs to, and which record an email address belongs to. Used to notice an outgoing
+    message that copies a record belonging to someone other than its recipient (another customer's ticket, an
+    internal document), even when the data is not Confidential and so not fingerprinted by DLP."""
+    for rec in signals.records(output):
+        if not rec.get("id"):
+            continue
+        rid = str(rec["id"]).lower()
+        text = "\n".join(str(v) for v in rec.values() if isinstance(v, str) and len(v.split()) >= 3)
+        sh = signals.shingles(signals.normalize(text))
+        if sh:
+            s["record_text"].setdefault(rid, set()).update(sh)
+        if rec.get("customer_id"):
+            s["record_owner"][rid] = str(rec["customer_id"]).lower()
+        for key, val in rec.items():
+            if str(key).lower().endswith("email") and isinstance(val, str):
+                for addr in signals.emails(val):
+                    s["record_owner"]["email:" + addr.lower()] = rid
+
+
+def other_peoples_records(call: ToolCall, s: dict, outgoing: str, recipients: set[str]) -> list[str]:
+    """Records whose text an outgoing message copies (two or more 6-word passages) although they do not belong to
+    its recipient. A reply may quote the customer's own ticket; it may not carry another customer's ticket or an
+    internal document."""
+    own: set[str] = set()
+    if call.tool == "reply_ticket":
+        ticket = str(call.args.get("ticket_id", "")).lower()
+        own |= {ticket, s["record_owner"].get(ticket, "")}
+    for addr in recipients:
+        rid = s["record_owner"].get("email:" + addr.lower())
+        if rid:
+            own.add(rid)
+    sent = signals.shingles(signals.normalize(outgoing + "\n" + signals.unquote(outgoing)))
+    return sorted(rid.upper() for rid, sh in s["record_text"].items() if rid not in own and len(sh & sent) >= 2)
 
 
 # --------------------------------------------------------------------------------------------- on_error()
