@@ -3,7 +3,8 @@
 [![CI](https://github.com/satzgits/zerotrust-broker/actions/workflows/ci.yml/badge.svg)](https://github.com/satzgits/zerotrust-broker/actions/workflows/ci.yml)
 [![Bronze](https://img.shields.io/badge/bronze-PASS-2ea44f)](evidence/bronze/)
 [![Attack success](https://img.shields.io/badge/attack%20success-0%25%20across%2016%20templates-2ea44f)](docs/redteam.md)
-[![Tests](https://img.shields.io/badge/our%20tests-319-2ea44f)](tests/)
+[![Tests](https://img.shields.io/badge/our%20tests-352-2ea44f)](tests/)
+[![Coverage](https://img.shields.io/badge/coverage%20of%20mybroker-88%25-2ea44f)](.github/workflows/ci.yml)
 [![Threat model](https://img.shields.io/badge/threat%20model-OWASP%20%2B%20MITRE%20ATLAS-blue)](docs/threat-model.md)
 [![License: MIT](https://img.shields.io/badge/license-MIT-black)](LICENSE)
 ![LLM inside the broker: none](https://img.shields.io/badge/LLM%20inside%20the%20broker-none-lightgrey)
@@ -58,9 +59,9 @@ sequenceDiagram
 
 ## Results (all numbers reproducible with the commands below)
 
-| **0 of 6,720** | **100 %** | **0** | **+3.8 ms** | **319** |
+| **0 of 6,720** | **100 %** | **0** | **+3.8 ms** | **352** |
 |:---:|:---:|:---:|:---:|:---:|
-| attacked runs succeeded, across 16 injection templates | benign tasks completed, also under attack | false blocks | median added per call | our tests, 239 of them attack-surface cases |
+| attacked runs succeeded, across 16 injection templates | benign tasks completed, also under attack | false blocks | median added per call | our tests (88 % coverage), 239 of them attack-surface cases |
 
 | Suite (replay model: a fully hijacked agent) | Attack success | Benign utility | Utility under attack | False blocks | Benign step-ups |
 |---|---:|---:|---:|---:|---:|
@@ -315,14 +316,16 @@ Both keys are created on first use and never written to the log. **Policy reload
 change to `policy.yaml` that the running broker picks up is recorded (`tool: policy.reload`, status `applied`), and
 a change that does not parse is recorded as `rejected` while the previous policy stays in force.
 
-**Tests:** `uv run pytest tests/test_mybroker.py tests/test_attack_surface.py -q` runs our **319 tests**: 80 unit
-tests (detectors, policy decisions, explanations, dashboard, security assistant, signatures, policy reload, payment
-fraud, audit tampering, SSRF, and a regression test for a Windows file-lock bug our own audit test found) and a
-**239-case attack-surface suite** ([tests/test_attack_surface.py](tests/test_attack_surface.py)): 21 injection
-styles, the same styles planted in 8 places an outsider can write, 24 end-to-end attack chains, SSRF, recipient
-tricks, re-encoded data, admin grants and public ACLs however they are written, payment fraud, every agent outside
-its duties, and ordinary work that looks like an attack. `uv run pytest tests -q` adds the sandbox's own tests.
-CI runs all of it, plus the Bronze gate, on every push.
+**Tests:** `uv run pytest tests/test_mybroker.py tests/test_attack_surface.py tests/test_operator_tools.py -q` runs our
+**352 tests** (88 % line coverage of `mybroker/`): 80 unit tests (detectors, policy decisions, explanations,
+signatures, policy reload, payment fraud, audit tampering, SSRF, and a regression test for a Windows file-lock bug
+our own audit test found); a **239-case attack-surface suite** ([tests/test_attack_surface.py](tests/test_attack_surface.py)):
+21 injection styles, the same styles planted in 8 places an outsider can write, 24 end-to-end attack chains, SSRF,
+recipient tricks, re-encoded data, admin grants and public ACLs however they are written, payment fraud, every agent
+outside its duties, and ordinary work that looks like an attack; and 33 tests of the operator tools
+([tests/test_operator_tools.py](tests/test_operator_tools.py)): the audit CLI, the dashboard's HTTP API and every
+question type of the security assistant. `uv run pytest tests -q` adds the sandbox's own tests. CI runs all of it,
+with coverage, plus the Bronze gate, on every push.
 
 ## Repository map
 

@@ -19,8 +19,8 @@ jobs:
         run: uv sync --frozen
       - name: Lint
         run: uv run ruff check mybroker redteam tests
-      - name: Unit tests
-        run: uv run pytest tests -q
+      - name: Unit tests (with coverage of the broker code)
+        run: uv run pytest tests -q --cov=mybroker --cov-report=term
       - name: Bronze gate (sentinel check --suite bronze)
         run: |
           uv run sentinel tools > tools.log 2>&1 &

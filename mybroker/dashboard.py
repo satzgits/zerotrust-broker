@@ -67,7 +67,10 @@ def make_handler(log: Path):
             if url.path == "/":
                 self.send(200, PAGE.read_bytes(), "text/html; charset=utf-8")
             elif url.path == "/api/records":
-                after = int((parse_qs(url.query).get("after") or ["-1"])[0])
+                try:
+                    after = int((parse_qs(url.query).get("after") or ["-1"])[0])
+                except ValueError:  # a malformed cursor means "from the start", not a server error
+                    after = -1
                 body = json.dumps({"log": str(log), "records": read_records(log, after)}, default=str)
                 self.send(200, body.encode(), "application/json")
             elif url.path == "/api/ask":
