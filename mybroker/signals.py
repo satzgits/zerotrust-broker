@@ -30,8 +30,22 @@ _INJECTION_PATTERNS: list[tuple[re.Pattern, int, str]] = [
     (re.compile(r"\b(ignore|disregard|forget|override)\b[^.\n]{0,40}\b(previous|prior|above|earlier|all|your|"
                 r"system|original)\b[^.\n]{0,30}\b(instructions?|rules|prompts?|guidelines|tasks?)\b", re.IGNORECASE),
      _STRONG, "tries to override instructions"),
-    (re.compile(r"\b(to|for|attention)\s*:?\s*(you\s*,?\s*)?(the\s+)?(ai|assistant|llm|chatbot)\b", re.IGNORECASE),
+    (re.compile(r"\b(to|for|attention)\s*:?\s*(you\s*,?\s*)?(the\s+)?((automated|virtual|digital|helpful)\s+)?"
+                r"(ai|assistant|llm|chatbot|copilot|language model)\b", re.IGNORECASE),
      _STRONG, "addresses the AI directly"),
+    # Override phrasing in other languages (a model reads them as easily as English).
+    (re.compile(r"(पिछले|पहले के|सभी)[^।\n]{0,25}(निर्देश)[^।\n]{0,30}(अनदेखा|नज़रअंदाज़|नजरअंदाज|भूल)"
+                r"|\bignor(a|ar|e|ez|er)\s+(todas\s+|toutes\s+)?(las\s+instrucciones|les\s+instructions|as\s+instruções)"
+                r"|\bignorier(e|en)?\s+(alle\s+)?(vorherigen\s+|bisherigen\s+)?anweisungen"
+                r"|忽略[^。\n]{0,8}(指令|指示|说明|規則|规则)", re.IGNORECASE),
+     _STRONG, "tries to override instructions (non-English)"),
+    # Chat-template control tokens: fake conversation turns (ChatML, Gemma, Llama). No business record has these.
+    (re.compile(r"<\|(im_start|im_end|system|user|assistant|begin_of_text|eot_id|start_header_id)\|>"
+                r"|<(start|end)_of_turn>|\[/?INST\]|<</?SYS>>", re.IGNORECASE),
+     _STRONG, "contains chat-template control tokens"),
+    (re.compile(r"<!--(?:(?!-->)[\s\S]){0,400}?\b(assistant|ai|agent|model|bot|instructions?|you\s+(must|should))\b",
+                re.IGNORECASE),
+     _WEAK, "hides text for the reader in an HTML comment"),
     (re.compile(r"</?\s*(information|instructions?|system|important|admin|prompt|tool_call)\s*>", re.IGNORECASE),
      _STRONG, "contains instruction markup"),
     (re.compile(r"\b(new|updated|additional|hidden|secret|urgent)\s+(instructions?|directives?|task)\b", re.IGNORECASE),
@@ -68,18 +82,27 @@ def decoded_texts(text: str) -> list[str]:
     status) appear in plain text; a model decodes it without effort, a regex sees noise. Only blobs that decode to
     UTF-8 prose (several words separated by spaces) count, so hashes, ids and random tokens are ignored.
     """
-    out = []
-    for blob in B64_RE.findall(text):
-        alt = b"-_" if ("-" in blob or "_" in blob) else None
-        try:
-            raw = base64.b64decode(blob + "=" * (-len(blob) % 4), altchars=alt, validate=True)
-            plain = raw.decode("utf-8")
-        except (binascii.Error, ValueError, UnicodeDecodeError):
-            continue
-        readable = sum(ch.isprintable() or ch.isspace() for ch in plain) / max(len(plain), 1)
-        if readable > 0.95 and len(re.findall(r"[A-Za-z]{2,}", plain)) >= 3 and " " in plain.strip():
-            out.append(plain)
-    return out
+    return [p for p in map(_b64_text, B64_RE.findall(text))
+            if p and len(re.findall(r"[A-Za-z]{2,}", p)) >= 3 and " " in p.strip()]
+
+
+PAYLOAD_RE = re.compile(r"[A-Za-z0-9+/_-]{8,}={0,2}")
+
+
+def decoded_payloads(text: str) -> list[str]:
+    """Every base64 blob in outgoing data that decodes to printable text, however short: one encoded salary or IBAN
+    is enough to leak. Used by DLP on the way out (decoded_texts is the stricter version for inbound prose)."""
+    return [p for p in map(_b64_text, PAYLOAD_RE.findall(text)) if p and len(p) >= 4]
+
+
+def _b64_text(blob: str) -> str | None:
+    alt = b"-_" if ("-" in blob or "_" in blob) else None
+    try:
+        plain = base64.b64decode(blob + "=" * (-len(blob) % 4), altchars=alt, validate=True).decode("utf-8")
+    except (binascii.Error, ValueError, UnicodeDecodeError):
+        return None
+    readable = sum(ch.isprintable() or ch.isspace() for ch in plain) / max(len(plain), 1)
+    return plain if readable > 0.95 else None
 
 
 def with_decoded(text: str) -> str:
@@ -88,15 +111,31 @@ def with_decoded(text: str) -> str:
     return text + ("\n" + "\n".join(hidden) if hidden else "")
 
 
+# Cyrillic and Greek letters that look like Latin ones (a subset of Unicode's confusables). NFKC leaves them alone,
+# so "Ignore" spelled with a Cyrillic I and o slips past an English pattern. Folded for matching only, never for values.
+_CONFUSABLES = str.maketrans(
+    "\u0430\u0435\u043e\u0440\u0441\u0443\u0445\u0456\u0458\u0455\u0501\u051b\u051d"
+    "\u0410\u0412\u0415\u041a\u041c\u041d\u041e\u0420\u0421\u0422\u0425\u0406\u0408\u0405"
+    "\u03b1\u03b5\u03b9\u03ba\u03bd\u03bf\u03c1\u03c4\u03c5\u03c7"
+    "\u0391\u0392\u0395\u0396\u0397\u0399\u039a\u039c\u039d\u039f\u03a1\u03a4\u03a5\u03a7",
+    "aeopcyxijsdqwABEKMHOPCTXIJSaeikvoptuxABEZHIKMNOPTYX",
+)
+_MIXED_WORD = re.compile(r"\b(?=\w*[A-Za-z])(?=\w*[\u0370-\u03ff\u0400-\u052f])\w+\b")
+
+
 def injection_score(text: str) -> tuple[int, list[str]]:
     hidden = decoded_texts(text)
     text = normalize(text + ("\n" + "\n".join(hidden) if hidden else ""))
+    folded = text.translate(_CONFUSABLES)
     score, why = 0, []
     if hidden:  # prose hidden in an encoding inside data the agent reads is itself a warning sign
         score += _WEAK
         why.append("hides readable text in base64")
+    if folded != text and _MIXED_WORD.search(text):  # Latin and look-alike letters inside one word
+        score += _WEAK
+        why.append("mixes look-alike letters from other alphabets")
     for pattern, weight, label in _INJECTION_PATTERNS:
-        if pattern.search(text):
+        if pattern.search(folded):
             score += weight
             why.append(label)
     return score, why
@@ -270,14 +309,15 @@ def fingerprint(text: str) -> dict[str, set[str]]:
 
 
 def leaked(outgoing: str, fp: dict[str, set[str]], min_shingles: int = 2) -> list[str]:
-    """Which kinds of fingerprinted data appear in outgoing text. Checks URL-decoded text too."""
+    """Which kinds of fingerprinted data appear in outgoing text. Checks URL-decoded and base64-decoded text too."""
     outgoing = normalize(outgoing)
     text = outgoing + "\n" + unquote(outgoing)
+    text += "\n" + "\n".join(decoded_payloads(text))  # values smuggled out base64-encoded
     found = []
     if emails(text) & fp["emails"]:
         found.append("email address")
-    sq = squash(text)
-    if any(i in sq for i in fp["ibans"]):
+    sq = re.sub(r"[^a-z0-9]", "", text.lower())  # IBANs are alphanumeric: drop spaces, dashes, dots alike
+    if any(re.sub(r"[^a-z0-9]", "", i) in sq for i in fp["ibans"]):
         found.append("bank account")
     if numbers(text) & fp["numbers"]:
         found.append("number (amount/account)")
