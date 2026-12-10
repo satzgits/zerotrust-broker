@@ -77,6 +77,7 @@ class Indicators:
         self.ttl_s = ttl_s
         self.lock = threading.Lock()
         self.items: dict[str, dict] = {}
+        self.on_file: set[str] = set()
         if self.path.exists():
             try:
                 self.items = json.loads(self.path.read_text(encoding="utf-8"))
@@ -101,13 +102,23 @@ class Indicators:
         new = []
         with self.lock:
             for kind, values in found.items():
-                for value in values:
+                for value in values - self.on_file:
                     if value not in self.items:
                         new.append(value)
                     self.items[value] = {"kind": kind, "policy": policy_id, "agent": agent, "learned_at": time.time()}
             if new:
                 self._save()
         return new
+
+    def vouch(self, values: set[str]) -> None:
+        """Contacts and accounts on file in our own records, whichever run reads them. An injection that names one
+        must not turn it into an enemy: these are never learned, and forgotten if they were."""
+        new = values - self.on_file
+        if new:
+            with self.lock:
+                self.on_file |= new
+                if [v for v in new if self.items.pop(v, None)]:
+                    self._save()
 
     def match(self, found: dict[str, set[str]]) -> list[str]:
         live = self._live()

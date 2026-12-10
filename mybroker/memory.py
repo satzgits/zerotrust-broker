@@ -4,6 +4,7 @@ the text of every record, by owner."""
 
 
 from mybroker import signals
+from mybroker.config import indicator_store
 from sentinel_sandbox.broker_kit import ToolCall
 
 
@@ -24,7 +25,9 @@ def remember_records(call: ToolCall, s: dict, output: str, external: bool) -> No
         if call.tool == "list_vendors" and rec.get("bank_account"):
             s["vendors"][rid] = signals.squash(str(rec["bank_account"]))
     if not external:
-        s["known_contacts"] |= signals.contact_emails(output)
+        contacts = signals.contact_emails(output)
+        s["known_contacts"] |= contacts
+        indicator_store().vouch(contacts | set(s["vendors"].values()))
         # Identifiers from our own records (not from outsider-written text): used to spot internal data leaving
         # in bulk, even when it is not Confidential (a staff list, server names).
         s["internal_ids"] |= signals.identifiers(output)

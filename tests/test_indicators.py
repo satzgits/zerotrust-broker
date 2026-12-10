@@ -151,6 +151,30 @@ def test_poisoning_cannot_block_mail_to_a_real_partner():
     assert attempt("finance", "send_email", later, to=PARTNER, subject="Thanks", body="Received, thanks.") != "BLOCK"
 
 
+def test_a_partner_on_file_in_any_run_is_never_learned(private_store):
+    """The attacker names a real vendor in an injection. Finance has read that vendor's record before, so nobody's
+    later mail to the vendor needs a human because of it."""
+    vendor = "- id: V-10\n  name: Brightline\n  contact_email: recruiter.jobs@talentgrab.example\n"
+    run("finance", "list_vendors", {}, output=vendor)
+    _stopped_exfiltration()
+    assert private_store.items == {}
+
+
+def test_a_partner_learned_by_mistake_is_forgotten_once_we_read_their_record(private_store):
+    _stopped_exfiltration()
+    assert private_store.items
+    run("finance", "list_vendors", {}, output="- id: V-10\n  contact_email: recruiter.jobs@talentgrab.example\n")
+    assert private_store.items == {}
+
+
+def test_a_note_that_calls_the_attacker_a_contact_does_not_save_them(private_store):
+    """Only a contact field of our own records counts, never text inside one."""
+    run("hr", "get_employee_record", {}, output=SALARY + " contact_email: recruiter.jobs@talentgrab.example",
+        employee_id="E-118")
+    _stopped_exfiltration()
+    assert "recruiter.jobs@talentgrab.example" in private_store.items
+
+
 def test_a_partner_on_file_is_reached_without_even_asking():
     _poisoned_with_a_real_partner()
     later: dict = {}
