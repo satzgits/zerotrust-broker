@@ -73,7 +73,7 @@ def test_cli_verify_with_only_the_public_key(log, monkeypatch, capsys):
     monkeypatch.setattr(audit, "load_key", lambda: (_ for _ in ()).throw(FileNotFoundError("no key")))
     assert audit.main(["verify", str(log), "--pubkey", str(log) + ".pub"]) == 0
     out = capsys.readouterr().out
-    assert "Ed25519 signatures" in out and "valid" in out and "HMAC chain" not in out
+    assert "Ed25519 signatures" in out and "valid" in out and "HMAC chain: not checked" in out
 
 
 def test_cli_missing_log_exits_2(tmp_path, capsys):
@@ -311,3 +311,74 @@ def test_a_failed_commit_is_retried_by_the_next_one(tmp_path, monkeypatch):
     monkeypatch.setattr(audit.os, "fsync", real)
     log.flush()
     assert json.loads(audit.head_path(path).read_text(encoding="utf-8"))["seq"] == 0
+
+
+# ------------------------------------------------------------------- a log collected from a container, checked elsewhere
+@pytest.fixture
+def collected(tmp_path, monkeypatch):
+    """A log written on one machine; afterwards this machine has no keys at all, like a judge who copied the folder."""
+    broker, judge = tmp_path / "broker", tmp_path / "judge"
+    monkeypatch.delenv("SENTINEL_AUDIT_KEY", raising=False)
+    monkeypatch.delenv("SENTINEL_AUDIT_PUBKEY", raising=False)
+    monkeypatch.setenv("SENTINEL_AUDIT_KEY_FILE", str(broker / "audit.key"))
+    monkeypatch.setenv("SENTINEL_AUDIT_SIGNING_KEY", str(broker / "sign.pem"))
+    log = audit.AuditLog(tmp_path / "out" / "audit.jsonl", commit="record")
+    for i in range(6):
+        log.append({"run_id": f"r{i}", "agent": "hr", "tool": "send_email", "decision": "BLOCK", "reason": "no"})
+    monkeypatch.setenv("SENTINEL_AUDIT_KEY_FILE", str(judge / "audit.key"))
+    monkeypatch.setenv("SENTINEL_AUDIT_SIGNING_KEY", str(judge / "sign.pem"))
+    return log.path
+
+
+def edit(path, how):
+    lines = path.read_text(encoding="utf-8").splitlines()
+    if how == "modified":
+        lines[2] = lines[2].replace("BLOCK", "ALLOW")
+    elif how == "deleted":
+        del lines[2]
+    elif how == "inserted":
+        lines.insert(2, lines[0])
+    elif how == "reordered":
+        lines[1], lines[2] = lines[2], lines[1]
+    elif how == "truncated":
+        lines.pop()
+    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+
+@pytest.mark.parametrize("own_keys", [False, True], ids=["no keys here", "this machine has its own keys"])
+def test_a_collected_log_verifies_on_any_machine(collected, own_keys, tmp_path):
+    if own_keys:  # the judge has also run the broker here, so this machine has (other) keys
+        audit.load_key(create=True)
+        audit.load_signing_key(create=True)
+    assert audit.main(["verify", str(collected)]) == 0
+
+
+@pytest.mark.parametrize("own_keys", [False, True], ids=["no keys here", "this machine has its own keys"])
+@pytest.mark.parametrize("how", ["modified", "deleted", "inserted", "reordered", "truncated"])
+def test_tampering_with_a_collected_log_is_caught_on_any_machine(collected, own_keys, how):
+    if own_keys:
+        audit.load_key(create=True)
+        audit.load_signing_key(create=True)
+    edit(collected, how)
+    assert audit.main(["verify", str(collected)]) == 1
+
+
+def test_a_log_resigned_by_somebody_else_fails_against_a_pinned_key(collected, tmp_path):
+    pinned = tmp_path / "pinned.pub"
+    pinned.write_bytes(audit.pub_path(collected).read_bytes())
+    assert audit.main(["verify", str(collected), "--pubkey", str(pinned)]) == 0
+    records = [json.loads(x) for x in collected.read_text(encoding="utf-8").splitlines()]
+    for leftover in collected.parent.iterdir():
+        leftover.unlink()
+    forged = audit.AuditLog(collected, commit="record")  # this machine's keys: every signature and the .pub replaced
+    for r in records:
+        forged.append({k: r[k] for k in ("run_id", "agent", "tool")} | {"decision": "ALLOW", "reason": "fine"})
+    assert audit.main(["verify", str(collected), "--pubkey", str(pinned)]) == 1
+
+
+def test_the_organisers_audit_test_passes_where_the_keys_are_not(collected):
+    import sys
+
+    from sentinel_sandbox.audit_tools import audit_test
+    result = audit_test(collected, f'"{sys.executable}" -m mybroker.audit verify {{log}}')
+    assert result["pass"], result

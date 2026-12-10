@@ -11,7 +11,7 @@ from pathlib import Path
 
 import yaml
 
-from mybroker.audit import AuditLog
+from mybroker.audit import AuditLog, key_fingerprint
 from mybroker.indicators import Indicators
 from sentinel_sandbox.catalog import load
 
@@ -103,6 +103,8 @@ def audit_log() -> AuditLog:
             # the signed head within ~5 ms. Forcing every record to disk one by one halved throughput under load
             # (evidence/loadtest.md). SENTINEL_AUDIT_COMMIT=record restores per-record durability.
             _audit = AuditLog(commit=os.environ.get("SENTINEL_AUDIT_COMMIT") or "group")
+            print(f"audit log         {_audit.path} (signing key fingerprint "
+                  f"{key_fingerprint(_audit.signer.public_key())})", flush=True)
     return _audit
 
 

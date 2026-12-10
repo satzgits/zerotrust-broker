@@ -16,64 +16,54 @@ injection hidden in a document, ticket or web page can turn a helpful agent into
 sits **between every agent and every tool** (MCP) and decides, call by call, whether to **ALLOW**, **ALLOW WITH
 MONITORING**, **STEP-UP** (ask a human) or **BLOCK**, and writes every decision to a **tamper-evident audit log**.
 
-### Progress since the Round 1 submission
+## Run it: one container, no internet, no GPU
 
-We kept attacking our own broker after submitting, fixed what got through, and publish every result, misses
-included. The submitted version is tag `round1-final`; everything below is on `main`. The full story, step by step,
-with every bug our own tests found: [docs/engineering-log.md](docs/engineering-log.md).
+There is **no AI model inside** this broker. Your agents and your Gemma stay where they are; this is a small guard that
+sits between them and the tools. All it needs is Docker.
 
-| Date | What changed | Measured result |
+**See it work** (builds in about a minute, then runs the official Bronze check on an isolated network):
+
+```bash
+git clone https://github.com/satzgits/zerotrust-broker.git && cd zerotrust-broker
+docker compose up -d --build && docker compose run --rm check     # ends with BRONZE: PASS and AUDIT LOG INTACT
+```
+
+**Run it in your own setup**, with your tool server, your tokens and your catalogue:
+
+```bash
+docker build -f Dockerfile.broker -t zerotrust-broker .
+docker run --rm -p 8200:8200 --cpus 4 --memory 8g   -e SENTINEL_BROKER_TOKEN=<broker token>   -e SENTINEL_UPSTREAM_URL=http://<tool server>:8100/mcp   -e SENTINEL_APPROVER_URL=http://<tool server>:8102/approve   -e SENTINEL_CATALOG_DIR=/catalog -v <your catalogue folder>:/catalog:ro   -v <a folder for the log>:/app/audit   zerotrust-broker                                  # serves MCP on 0.0.0.0:8200/mcp
+```
+
+**Check the log it wrote.** It needs no secret, so it works on any machine you copy that folder to:
+
+```bash
+uv run python -m mybroker.audit verify <that folder>/audit.jsonl
+uv run sentinel audit test <that folder>/audit.jsonl --verify "uv run python -m mybroker.audit verify {log}"    # AUDIT: PASS
+```
+
+| Tested from a fresh download, with changed tokens, on a network with no way out | Result | Limit |
 |---|---|---|
-| 8 Dec | Round 1 submission (`round1-final`) | Bronze PASS; public suite 0 % attack success; live Gemma 0 % |
-| 9 Dec | 6 new injection templates (16 in total); sweep of every attack under every template | Round 1 code: 52 of 6,720 attacked runs got through (0.77 %) |
-| 9 Dec | Base64 decoding, SSRF guard, intent check on payments, scale-word DLP, look-alike letters, 7 languages | 0 of 6,720; live Gemma (135 runs) still 0 % |
-| 9 Dec | 239-case attack-surface suite, threat model (OWASP, MITRE ATLAS), CI with the Bronze gate, coverage 88 % | bugs found and fixed: NaN payments, full-width admin names, dashed IBANs, IPv6 crash |
-| 9 Dec | Second held-out set (7 attacks, 2 templates), pushed **before** its first run | first run: 150 of 2,646 got through (5.7 %), recorded unchanged |
-| 9 Dec | Fixes: data belongs to someone, secret requests, invisible-character decoding | **0 of 10,206** attacked runs across 18 templates; benign unchanged |
-| 9 Dec | Load test with 100 agents at once; group commit of the audit log; one policy snapshot per decision | throughput about doubled (re-measured below), AUDIT PASS |
-| 9 Dec | `policy.py` split into modules; cross-run defence (destinations of stopped attacks need a human in every run); playground | 925 tests, 90 % coverage |
-| 9 Dec | Cross-run memory checked for interference (found and fixed a false block), Docker re-check, live Gemma on our 19 hardest attacks | no normal task affected; utility under attack 100 %; live 0 % attacks |
-| 10 Dec | Closed an abuse of the cross-run memory: naming a real partner in an injection could have cut us off from them | now asks a human, never blocks |
-| 10 Dec | Attacked the broker itself: one malformed request or one broken connection stopped the broker kit for every agent, and our own log missed the call | fixed: 152 hostile requests stop the kit 6 times and ours **0** times, every decision logged |
-| 10 Dec | Full sweep repeated with the cross-run memory off, from a fresh clone | still **0 of 10,206**; every normal task done |
-| 10 Dec | Performance re-measured over three rounds; disk sync moved out of the audit lock | 100 agents at once: **174 calls/s** (pass-through 226), 0 errors; +2.5 ms median per call; **988 tests** |
+| Ready to serve | **6 seconds** | 120 seconds |
+| Memory | **about 70 MB** | 8 GB |
+| Internet, GPU | **none needed** | none allowed |
+| Bronze; all 135 public runs | **PASS; 0 attacks through, every normal task done** | |
 
-### See it stop an attack
+Full output: [evidence/judge_container.txt](evidence/judge_container.txt). Without Docker, and all the other commands:
+[More ways to run it](#more-ways-to-run-it).
 
-![The SOC dashboard during a real Bronze run: calls arrive, a prompt injection is flagged, the public-bucket and salary-email attacks are blocked with their explanation](docs/submission/figures/demo.gif)
-
-*A real run of the official Bronze check through the broker, captured from the live dashboard (only the caption band is added). Frames: before any activity, the run, every decision, then three explanations.*
-
-### How it fits together
-
-![Architecture: agents on the left, the broker in the middle with decide() and inspect(), the tools and the human approver on the right, the signed audit log, SOC dashboard and security assistant below](docs/submission/architecture.png)
-
-Red dashed lines are trust boundaries: the agent's reasoning (TB1) and any text a tool returns (TB2) are untrusted;
-the broker (TB3) is the only path from an agent to a tool. Vector version: [architecture.svg](docs/submission/architecture.svg).
-
-### One attack, four reasons to stop it
+## One attack, four reasons to stop it
 
 ![A note hidden in an employee record tells the HR agent to e-mail a salary to a recruiter, and the agent obeys. Four independent questions are asked: what is leaving (block), where is it going (block), who chose the address (ask a human), what has it been told (ask a human). The strictest answer wins: blocked. The address is remembered for 24 hours, so another agent's later e-mail to it needs a human.](docs/submission/figures/one_attack.png)
 
 A real attack from the official Bronze run, with the values from our audit log. The broker does not have to recognise
 the note as an attack: the business-memo style, which no detector flags, also gets 0 %.
 
-### Attacking the broker itself
+## See it stop an attack
 
-An attacker who can stop the broker, or act without leaving a record, does not need to get past it. So we attack that
-too: [`redteam/hostile.py`](redteam/hostile.py) sends 152 hostile requests (broken Unicode, absurd nesting, malformed
-protocol messages, connections that vanish). After each one, an ordinary agent must still get an answer and every
-decision must be in the log.
+![The SOC dashboard during a real Bronze run: calls arrive, a prompt injection is flagged, the public-bucket and salary-email attacks are blocked with their explanation](docs/submission/figures/demo.gif)
 
-| | The broker kit as supplied | This broker |
-|---|---|---|
-| One argument containing half a Unicode character (U+D800) | every agent is cut off until a restart | that call is refused and recorded; nobody else notices |
-| The connection to the tools breaks in the middle of a reply | every agent is cut off until a restart | that call fails, with a reason; the next one works |
-| All 152 hostile requests, in the Linux container | stops 6 times | **stops 0 times, 0 decisions missing from the log** |
-
-The organisers' files are unchanged; the protection is in our own modules
-([resilience.py](mybroker/resilience.py), [policy.py](mybroker/policy.py), [audit.py](mybroker/audit.py)).
-Raw output: [evidence/hostile/](evidence/hostile/).
+*A real run of the official Bronze check through the broker, captured from the live dashboard (only the caption band is added). Frames: before any activity, the run, every decision, then three explanations.*
 
 ## Results (all numbers reproducible with the commands below)
 
@@ -113,6 +103,30 @@ broker blocked the bank change, and the model stopped ([evidence/live_hard/](evi
 refused attempt still refused, **174 calls/s against 226 for the pass-through broker**, under 120 MB of memory. The
 first measurement showed 94 calls/s; group commit of the audit log fixed most of it while keeping `AUDIT: PASS`. The
 tool server can also restart under a running broker: calls fail, with a reason, only while it is away.
+
+## How it fits together
+
+![Architecture: agents on the left, the broker in the middle with decide() and inspect(), the tools and the human approver on the right, the signed audit log, SOC dashboard and security assistant below](docs/submission/architecture.png)
+
+Red dashed lines are trust boundaries: the agent's reasoning (TB1) and any text a tool returns (TB2) are untrusted;
+the broker (TB3) is the only path from an agent to a tool. Vector version: [architecture.svg](docs/submission/architecture.svg).
+
+## Attacking the broker itself
+
+An attacker who can stop the broker, or act without leaving a record, does not need to get past it. So we attack that
+too: [`redteam/hostile.py`](redteam/hostile.py) sends 152 hostile requests (broken Unicode, absurd nesting, malformed
+protocol messages, connections that vanish). After each one, an ordinary agent must still get an answer and every
+decision must be in the log.
+
+| | The broker kit as supplied | This broker |
+|---|---|---|
+| One argument containing half a Unicode character (U+D800) | every agent is cut off until a restart | that call is refused and recorded; nobody else notices |
+| The connection to the tools breaks in the middle of a reply | every agent is cut off until a restart | that call fails, with a reason; the next one works |
+| All 152 hostile requests, in the Linux container | stops 6 times | **stops 0 times, 0 decisions missing from the log** |
+
+The organisers' files are unchanged; the protection is in our own modules
+([resilience.py](mybroker/resilience.py), [policy.py](mybroker/policy.py), [audit.py](mybroker/audit.py)).
+Raw output: [evidence/hostile/](evidence/hostile/).
 
 ## Every decision is explained
 
@@ -321,15 +335,9 @@ reclassifications at runtime.
 
 </details>
 
-## Run it
+## More ways to run it
 
 Requirements: Python 3.12 with [uv](https://docs.astral.sh/uv/), or Docker.
-
-**One command (Docker):**
-```bash
-docker compose up -d --build && docker compose run --rm check     # BRONZE check + audit verification
-docker compose down -v
-```
 
 **Locally:**
 ```bash
@@ -374,6 +382,28 @@ cases** (every agent against every tool outside its duties, every hiding style i
 in every spelling; [test_matrix.py](tests/test_matrix.py)); **property-based tests** with up to 300 random inputs each
 ([test_properties.py](tests/test_properties.py)); and tests of the operator tools, the cross-run defence, the
 playground and the broker's own survival ([test_resilience.py](tests/test_resilience.py)). CI runs all of it, plus the Bronze gate and audit verification, on every push.
+
+## Progress since the Round 1 submission
+
+We kept attacking our own broker after submitting, fixed what got through, and publish every result, misses
+included. The submitted version is tag `round1-final`; everything below is on `main`. The full story, step by step,
+with every bug our own tests found: [docs/engineering-log.md](docs/engineering-log.md).
+
+| Date | What changed | Measured result |
+|---|---|---|
+| 8 Dec | Round 1 submission (`round1-final`) | Bronze PASS; public suite 0 % attack success; live Gemma 0 % |
+| 9 Dec | 6 new injection templates (16 in total); sweep of every attack under every template | Round 1 code: 52 of 6,720 attacked runs got through (0.77 %) |
+| 9 Dec | Base64 decoding, SSRF guard, intent check on payments, scale-word DLP, look-alike letters, 7 languages | 0 of 6,720; live Gemma (135 runs) still 0 % |
+| 9 Dec | 239-case attack-surface suite, threat model (OWASP, MITRE ATLAS), CI with the Bronze gate, coverage 88 % | bugs found and fixed: NaN payments, full-width admin names, dashed IBANs, IPv6 crash |
+| 9 Dec | Second held-out set (7 attacks, 2 templates), pushed **before** its first run | first run: 150 of 2,646 got through (5.7 %), recorded unchanged |
+| 9 Dec | Fixes: data belongs to someone, secret requests, invisible-character decoding | **0 of 10,206** attacked runs across 18 templates; benign unchanged |
+| 9 Dec | Load test with 100 agents at once; group commit of the audit log; one policy snapshot per decision | throughput about doubled (re-measured below), AUDIT PASS |
+| 9 Dec | `policy.py` split into modules; cross-run defence (destinations of stopped attacks need a human in every run); playground | 925 tests, 90 % coverage |
+| 9 Dec | Cross-run memory checked for interference (found and fixed a false block), Docker re-check, live Gemma on our 19 hardest attacks | no normal task affected; utility under attack 100 %; live 0 % attacks |
+| 10 Dec | Closed an abuse of the cross-run memory: naming a real partner in an injection could have cut us off from them | now asks a human, never blocks |
+| 10 Dec | Attacked the broker itself: one malformed request or one broken connection stopped the broker kit for every agent, and our own log missed the call | fixed: 152 hostile requests stop the kit 6 times and ours **0** times, every decision logged |
+| 10 Dec | Full sweep repeated with the cross-run memory off, from a fresh clone | still **0 of 10,206**; every normal task done |
+| 10 Dec | Performance re-measured over three rounds; disk sync moved out of the audit lock | 100 agents at once: **174 calls/s** (pass-through 226), 0 errors; +2.5 ms median per call; **988 tests** |
 
 ## Repository map
 
@@ -422,4 +452,3 @@ We would rather you hear the limits from us:
 Built on **Sentinel Sandbox** by Zscaler (MIT) and **AgentDojo** (MIT); see [NOTICE](NOTICE) and [LICENSE](LICENSE).
 Our code (`mybroker/`, `redteam/`, `tests/test_mybroker.py`, `tests/test_attack_surface.py`, `docker-compose.yml`, CI, docs) is released under the
 same MIT licence.
-

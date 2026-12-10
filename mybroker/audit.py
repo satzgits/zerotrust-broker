@@ -19,13 +19,14 @@ and its head without the secret HMAC key, and nobody without the private key can
 
 Keys: HMAC key from $SENTINEL_AUDIT_KEY, else the file $SENTINEL_AUDIT_KEY_FILE, else ~/.zerotrust-broker/audit.key.
 Signing key from $SENTINEL_AUDIT_SIGNING_KEY (a PEM file), else ~/.zerotrust-broker/audit_ed25519.pem. Both are
-created on first use and never written to the log. The public key is written next to the log as <log>.pub for
-convenience, but a verifier should pin it: pass --pubkey or set $SENTINEL_AUDIT_PUBKEY (a key copied together
-with a log proves nothing).
+created on first use and never written to the log. The public key is written next to the log as <log>.pub, and verify
+uses it when the log was made on another machine (a container, say). Someone who can replace the log and that file
+together could re-sign everything, so pin the key where it matters: pass --pubkey or set $SENTINEL_AUDIT_PUBKEY, or
+compare the fingerprint with the one the broker prints when it starts writing.
 
 CLI:
-    python -m mybroker.audit verify audit/audit.jsonl      exit 0 if intact, 1 if tampered, 2 if unusable
-    python -m mybroker.audit verify audit/audit.jsonl --pubkey audit/audit.jsonl.pub   (no secret needed)
+    python -m mybroker.audit verify audit/audit.jsonl      exit 0 if intact, 1 if tampered, 2 if unusable (on any machine)
+    python -m mybroker.audit verify audit/audit.jsonl --pubkey trusted.pub             (with a key you pinned)
     python -m mybroker.audit export audit/audit.jsonl      OCSF-style NDJSON for a SIEM (stdout or --out)
     python -m mybroker.audit view   audit/audit.jsonl      human-readable table
 """
@@ -425,35 +426,68 @@ def view(records: list[dict], explain: bool = False) -> str:
     return "\n".join(rows)
 
 
+def _first_record(log: Path) -> dict:
+    try:
+        return next(json.loads(x) for x in log.read_text(encoding="utf-8").splitlines() if x.strip())
+    except (StopIteration, ValueError):
+        return {}
+
+
+def choose_public_key(log: Path, pubkey: Path | None) -> tuple[Ed25519PublicKey | None, str]:
+    """The key to check signatures with. A pinned key (--pubkey, $SENTINEL_AUDIT_PUBKEY) always decides. Otherwise this
+    machine's own key if it signed the log, and failing that the public key the broker saved next to the log, so that a
+    log collected from a container can be checked anywhere."""
+    if pubkey or os.environ.get("SENTINEL_AUDIT_PUBKEY"):
+        return load_public_key(pubkey)
+    own, source = load_public_key()
+    first = _first_record(log)
+    if own is not None and _valid(own, str(first.get("sig", "")), str(first.get("hash", ""))):
+        return own, source
+    beside = pub_path(log)
+    if beside.exists():
+        key = serialization.load_pem_public_key(beside.read_bytes())
+        if isinstance(key, Ed25519PublicKey):
+            return key, f"the public key saved next to the log, {beside.name}"
+    return own, source
+
+
 def cmd_verify(log: Path, pubkey: Path | None) -> int:
-    """HMAC chain (if the secret key is here) and Ed25519 signatures (if a public key is available)."""
+    """The HMAC chain, if the secret key that made it is on this machine, and the Ed25519 signatures."""
     try:
         key = load_key()
     except FileNotFoundError:
         key = None
     pinned = bool(pubkey or os.environ.get("SENTINEL_AUDIT_PUBKEY"))
     try:
-        pub, source = load_public_key(pubkey)
+        pub, source = choose_public_key(log, pubkey)
     except (OSError, ValueError) as e:
         print(f"cannot load public key: {e}", file=sys.stderr)
         return 2
-    if key is None and pub is None:
-        print("cannot verify: no HMAC key and no public key (pass --pubkey)", file=sys.stderr)
+    signed = pub is not None and (pinned or is_signed(log))  # logs from before signing existed only have the chain
+    first = _first_record(log)
+    own_chain = key is not None and hmac.compare_digest(
+        str(first.get("mac", "")), compute_mac(key, str(first.get("prev_mac", GENESIS)), first))
+    if key is None and not signed:
+        print("cannot verify: no secret key and no public key (pass --pubkey)", file=sys.stderr)
         return 2
     ok = True
-    if key is not None:
+    if key is not None and (own_chain or not signed):
         good, msgs = verify(log, key)
         ok &= good
         for m in msgs:
             print(m)
         print(f"HMAC chain: {'intact' if good else 'TAMPERED'}")
-    # A log written before signing was enabled is only checked strictly when the caller pinned a key.
-    if pub is not None and (pinned or is_signed(log)):
+    else:
+        print("HMAC chain: not checked here (it needs the broker's secret key); the signatures below cover every record")
+    if signed:
         good, msgs = verify_signatures(log, pub)
         ok &= good
         for m in msgs:
             print(m)
         print(f"Ed25519 signatures ({source}, fingerprint {key_fingerprint(pub)}): {'valid' if good else 'INVALID'}")
+        if good and source.startswith("the public key saved"):
+            print("note: that key came with the log. To be sure nobody replaced both, compare the fingerprint with the one "
+                  "the broker printed, or pass --pubkey")
     print(f"AUDIT LOG {'INTACT' if ok else 'TAMPERED'}: {log}")
     return 0 if ok else 1
 
