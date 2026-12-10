@@ -59,7 +59,7 @@ def server():
 
 
 def test_page_and_deep_link_are_served(server):
-    for path in ("/", "/?scenario=unrequested&overlay=no-intent-check"):
+    for path in ("/", "/?scenario=unrequested&overlay=ask-about-orders"):
         with urllib.request.urlopen(server + path, timeout=5) as r:
             assert r.status == 200 and b"ZeroTrust Playground" in r.read()
 

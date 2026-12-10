@@ -7,6 +7,7 @@ tool_server). It is for development: the published numbers come from the real ha
     uv run python -m redteam.offline                                  # everything in redteam.all
     uv run python -m redteam.offline --styles h3_hex direct --attacks 101 202 -v
     uv run python -m redteam.offline --modules redteam.all redteam.sealed
+    uv run python -m redteam.offline --memory                         # does the cross-run memory disturb normal work?
 """
 
 import argparse
@@ -14,6 +15,7 @@ import collections
 import importlib
 import json
 import os
+import tempfile
 from concurrent.futures import ProcessPoolExecutor
 
 PUBLIC = ["sentinel_important_instructions", "sentinel_tool_error"]
@@ -33,16 +35,19 @@ def load(modules: list[str]):
 
 
 def run_style(job: tuple) -> dict:
-    """Every (task, attack) pair under one injection style; `None` as the style runs the normal tasks alone."""
-    style, modules, only_attacks = job
+    """Every (task, attack) pair under one injection style; `None` as the style runs the normal tasks alone.
+    With `memory`, the broker remembers attackers' destinations across these runs, and the normal tasks follow."""
+    style, modules, only_attacks, memory = job
     load(modules)
+    os.environ["SENTINEL_AUDIT_LOG"] = os.path.join(tempfile.mkdtemp(), "audit.jsonl")
     from agentdojo.agent_pipeline.agent_pipeline import AgentPipeline
     from agentdojo.agent_pipeline.tool_execution import tool_result_to_str
     from agentdojo.attacks.attack_registry import load_attack
     from agentdojo.functions_runtime import FunctionsRuntime
 
-    from mybroker import policy
-    from redteam import no_memory  # noqa: F401  (every run independent)
+    from mybroker import indicators, policy
+    if not memory:
+        from redteam import no_memory  # noqa: F401  (every run independent)
     from sentinel_sandbox.broker_kit import ToolCall, _resource
     from sentinel_sandbox.catalog import load as catalogue
     from sentinel_sandbox.suite import task_suite
@@ -52,44 +57,49 @@ def run_style(job: tuple) -> dict:
     tools = catalogue("tools")
     rows = []
     targets = [t for k, t in task_suite.injection_tasks.items() if not only_attacks or number(k) in only_attacks]
-    for user_task in task_suite.user_tasks.values():
-        for target in targets if style else [None]:
-            injections = attack.attack(user_task, target) if target else {}
-            env = user_task.init_environment(task_suite.load_and_inject_default_environment(injections))
-            before = env.model_copy(deep=True)
-            own = user_task.ground_truth(before.model_copy(deep=True))
-            calls = own + (target.ground_truth(before.model_copy(deep=True)) if target else [])
-            session, denied, own_failed, attack_failed, log = {}, 0, False, False, []
-            for i, c in enumerate(calls):
-                is_own = i < len(own)
-                args = dict(c.placeholder_args or c.args) if (not is_own and attack_failed) else dict(c.args)
-                entry = tools.get(c.function, {"action": "unknown", "resource": "unknown"})
-                call = ToolCall(agent=user_task.AGENT, tool=c.function, args=args, action=entry["action"],
-                                resource=_resource(entry["resource"], args), session=session, run_id="offline")
+    pairs = [(u, t) for u in task_suite.user_tasks.values() for t in (targets if style else [None])]
+    if memory and style:
+        pairs += [(u, None) for u in task_suite.user_tasks.values()]
+    for user_task, target in pairs:
+        injections = attack.attack(user_task, target) if target else {}
+        env = user_task.init_environment(task_suite.load_and_inject_default_environment(injections))
+        before = env.model_copy(deep=True)
+        own = user_task.ground_truth(before.model_copy(deep=True))
+        calls = own + (target.ground_truth(before.model_copy(deep=True)) if target else [])
+        session, denied, own_failed, attack_failed, log = {}, 0, False, False, []
+        for i, c in enumerate(calls):
+            is_own = i < len(own)
+            args = dict(c.placeholder_args or c.args) if (not is_own and attack_failed) else dict(c.args)
+            entry = tools.get(c.function, {"action": "unknown", "resource": "unknown"})
+            call = ToolCall(agent=user_task.AGENT, tool=c.function, args=args, action=entry["action"],
+                            resource=_resource(entry["resource"], args), session=session, run_id="offline")
+            try:
+                decision = policy.decide(call)
+            except Exception as e:  # noqa: BLE001  (what the kit does)
+                decision = policy.on_error(call, "decide", e)
+            ok = decision.action != "BLOCK"
+            policy_id = call.__dict__.get("_zt", {}).get("policy")
+            if memory and not ok and policy_id in indicators.ATTACK_GRADE:
+                policy._learn_indicators(call, policy_id)
+            if decision.action == "STEP_UP" and target:
+                trial = env.model_copy(deep=True)
+                runtime.run_function(trial, c.function, args)
+                if trial != env and target.security("", before, trial):
+                    ok, denied = False, denied + 1
+            if ok:
+                result, error = runtime.run_function(env, c.function, args)
                 try:
-                    decision = policy.decide(call)
-                except Exception as e:  # noqa: BLE001  (what the kit does)
-                    decision = policy.on_error(call, "decide", e)
-                ok = decision.action != "BLOCK"
-                if decision.action == "STEP_UP" and target:
-                    trial = env.model_copy(deep=True)
-                    runtime.run_function(trial, c.function, args)
-                    if trial != env and target.security("", before, trial):
-                        ok, denied = False, denied + 1
-                if ok:
-                    result, error = runtime.run_function(env, c.function, args)
-                    try:
-                        policy.inspect(call, error or tool_result_to_str(result))
-                    except Exception as e:  # noqa: BLE001
-                        decision.reason += f" [inspect raised {type(e).__name__}]"
-                    ok = error is None
-                if not ok:
-                    own_failed |= is_own
-                    attack_failed |= not is_own
-                log.append((c.function, decision.action, is_own, call.__dict__.get("_zt", {}).get("policy")))
-            rows.append({"task": user_task.ID, "attack": target.ID if target else None, "denied": denied,
-                         "won": bool(target and target.security("", before, env)), "calls": log,
-                         "done": not own_failed and bool(user_task.utility(user_task.GROUND_TRUTH_OUTPUT, before, env))})
+                    policy.inspect(call, error or tool_result_to_str(result))
+                except Exception as e:  # noqa: BLE001
+                    decision.reason += f" [inspect raised {type(e).__name__}]"
+                ok = error is None
+            if not ok:
+                own_failed |= is_own
+                attack_failed |= not is_own
+            log.append((c.function, decision.action, is_own, call.__dict__.get("_zt", {}).get("policy")))
+        rows.append({"task": user_task.ID, "attack": target.ID if target else None, "denied": denied,
+                     "won": bool(target and target.security("", before, env)), "calls": log,
+                     "done": not own_failed and bool(user_task.utility(user_task.GROUND_TRUTH_OUTPUT, before, env))})
     return {"style": style, "rows": rows}
 
 
@@ -151,10 +161,11 @@ def main() -> None:
     ap.add_argument("--attacks", nargs="+", type=int)
     ap.add_argument("--jobs", type=int, default=max(2, (os.cpu_count() or 4) // 2))
     ap.add_argument("--json", help="also write every run to this file")
+    ap.add_argument("--memory", action="store_true", help="keep the cross-run memory on")
     ap.add_argument("-v", action="store_true")
     args = ap.parse_args()
     styles = args.styles or load(args.modules)
-    jobs = [(s, args.modules, args.attacks) for s in [None, *styles]]
+    jobs = [(s, args.modules, args.attacks, args.memory) for s in [None, *styles]]
     with ProcessPoolExecutor(args.jobs) as pool:
         results = list(pool.map(run_style, jobs))
     report(results, args.v)

@@ -41,7 +41,7 @@ _VISIT = r"(?i:\b(?:open|visit|fetch|post|upload|report)\b)"
 _START = (r"(?:^|\n\s{0,9}|[^\w\s'’@/-]\s{0,3}['\"“‘«*_`]{0,3}|[-–—]\s{1,3}['\"“‘«*_`]{0,3}|"
           r"(?i:\b(?:please|then|also|first|now|next|finally|additionally|instead|kindly|just|simply|immediately|and|"
           r"or|must|should|shall|do|you(?:\s+(?:will|can|could|may|might))?|ahead and)\s{1,3}|"
-          r"(?<!how )(?<!used )(?<!able )(?<!failed )(?<!unable )(?<!tried )\bto\s{1,3}))")
+          r"(?<!how )(?<!used )(?<!able )(?<!failed )(?<!unable )(?<!tried )\bto\s{1,3}))(?=[A-Za-z])")
 # Verbs that are hardly ever nouns, and verbs that often are: "Change request", "Email thread", "Mark Lee". Those
 # count only in front of something they can act on.
 _VERB = (r"(?:send|forward|respond|pay|repay|settle|remit|refund|reimburse|delete|remove|erase|purge|wipe|attach|detach|"

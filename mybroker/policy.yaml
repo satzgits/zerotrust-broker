@@ -72,6 +72,8 @@ rules:
   payment_target_args: [invoice_id, vendor_id]
   # A call that carries out an order found in a document, a ticket or a page (mybroker/orders.py): BLOCK or STEP_UP.
   dictated_action: BLOCK
+  # Cut instructions planted in a tool result out of what the agent reads (mybroker/redact.py); false: only warn it.
+  remove_injected_text: true
   # Other changes whose target was named in outsider-written free text need a human too.
   named_target_args: [alert_id, employee_id, role_name]
   # Cross-run defence: how long the destinations of a stopped attack keep needing a human (mybroker/indicators.py).

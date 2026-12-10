@@ -218,7 +218,8 @@ function openDrawer(r) {
   field(body, "Deciding policy", r.policy); field(body, "Remediation", r.remediation);
   field(body, "All policies that fired", (r.policy_ids || []).join(", "));
   field(body, "Injection flag", r.flag);
-  if (r.response_modified) field(body, "Response modified", "Yes: the broker added a warning before the agent saw the result.");
+  if (r.response_modified) field(body, "Response modified", r.removed_text ? "Yes: the broker removed planted instructions before the agent saw the result." : "Yes: the broker added a warning before the agent saw the result.");
+  if (r.removed_text) field(body, "Removed text", r.removed_text, true);
   field(body, "Executed", r.executed === undefined ? "" : (r.executed ? "yes" : "no (never reached the tool)"));
   field(body, "Arguments", r.args, true); field(body, "Result preview", r.output_preview, true);
   field(body, "Run id", r.run_id, true); field(body, "Timestamp", r.ts);

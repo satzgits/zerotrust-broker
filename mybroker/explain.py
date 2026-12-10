@@ -4,7 +4,7 @@
 
 
 
-def explanation(decision: str, event: dict, zt: dict, modified: bool) -> str:
+def explanation(decision: str, event: dict, zt: dict, modified: bool, removed: list | None = None) -> str:
     """One plain-language sentence for an analyst: outcome, why, which signals, which policy, what to do."""
     outcome = {"ALLOW": "Allowed", "MONITOR": "Allowed with monitoring", "STEP_UP": "Sent to a human for approval",
                "BLOCK": "Blocked"}.get(decision, decision)
@@ -20,7 +20,9 @@ def explanation(decision: str, event: dict, zt: dict, modified: bool) -> str:
         parts.append(f"Policy: {zt['policy']}.")
     if zt.get("risk_score") is not None:
         parts.append(f"Risk {zt['risk_score']}/100, trust {zt.get('trust_score')}/100.")
-    if modified:
+    if removed:
+        parts.append("The broker removed the planted instructions from the tool result before the agent saw it.")
+    elif modified:
         parts.append("The broker added a warning to the tool result before the agent saw it.")
     parts.append(f"Remediation: {zt.get('remediation')}")
     return " ".join(parts)

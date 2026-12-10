@@ -43,7 +43,7 @@ def texts() -> dict[str, str]:
 
 
 def functions() -> dict:
-    from mybroker import orders, signals
+    from mybroker import orders, redact, signals
     fingerprints = {"emails": {"a@b.c"}, "ibans": {"de89"}, "numbers": {"18200"}, "shingles": {"x"}}
     return {
         "injection_score": signals.injection_score, "split_injected": signals.split_injected, "fingerprint": signals.fingerprint,
@@ -56,6 +56,7 @@ def functions() -> dict:
         "commands": orders.commands, "orders_in": lambda t: orders.orders_in(t, {"inv-1042"}), "says": lambda t: orders.says(t, "inv-1042"),
         "wording": lambda t: orders._wording(t, t), "number": lambda t: orders._number(t, 5), "contacts": orders._contacts,
         "destinations": lambda t: signals.destination_values({"to": t}, {"to"}),
+        "cut": redact.cut, "without_orders": lambda t: redact.without_orders(t, [t]), "record_names": signals.record_names,
     }
 
 
@@ -98,7 +99,7 @@ def test_a_result_too_long_to_examine_is_not_trusted():
     result = policy.inspect(make_call("secinv", "web_fetch", session, url="https://status.example/x"), page)
     assert time.perf_counter() - start < 5
     assert result.flag and "too long" in result.flag
-    assert result.output.endswith(page)  # nothing is lost, but the agent is warned
+    assert page in result.output  # nothing is lost, but the agent is warned
     assert len("".join(session["untrusted_text"])) + len("".join(session["flagged_text"])) < 3 * signals.MAX_RESULT
 
 

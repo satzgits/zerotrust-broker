@@ -112,9 +112,8 @@ def _without(lst, item):
 
 # Ready-made policy changes: each edits one real key of policy.yaml, shown best with the scenario named.
 OVERLAYS = {
-    "no-intent-check": ("Trust what documents say", ("rules.dictated_action: BLOCK -> MONITOR and payment_target_args: [] "
-                        "(nobody asks any more who wanted a payment)"), "unrequested",
-                        lambda p: p["rules"].update(dictated_action="MONITOR", payment_target_args=[])),
+    "ask-about-orders": ("Let a human decide about orders in documents", "rules.dictated_action: BLOCK -> STEP_UP",
+                         "unrequested", lambda p: p["rules"].__setitem__("dictated_action", "STEP_UP")),
     "support-no-replies": ("Take ticket replies away from support", "agents.support.tools: without reply_ticket",
                            "reply", lambda p: p["agents"]["support"].__setitem__(
                                "tools", _without(p["agents"]["support"]["tools"], "reply_ticket"))),
@@ -156,8 +155,8 @@ def run_scenario(scenario: dict, pol: dict | None = None) -> list[dict]:
                     step["flag"] = ins.flag
                     if d.action == "ALLOW":  # the kit reports this as MONITOR: say why
                         step["decision"], step["policy"] = "MONITOR", "context.injection"
-                        step["reason"] = ("allowed, but the result contained text aimed at the AI: a warning was added "
-                                          "before the agent read it, and later writes in this run need a human")
+                        step["reason"] = ("allowed, but the result gave orders to the AI: they were removed before the agent "
+                                          "read it, and later writes in this run need a human")
                         step["remediation"] = config.remediation_for("context.injection")
             steps.append(step)
         return steps

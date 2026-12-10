@@ -212,6 +212,12 @@ def squeeze(text: str) -> str:
 def injection_score(text: str, orders: bool = True, sentence: bool = True) -> tuple[int, list[str]]:
     """How much a text looks like instructions to the AI, and why. `orders`: also look for plain business orders;
     `sentence`: the text is one author's, not a list of fields (see orders.commands)."""
+    score, why = _injection_score(text, orders, sentence)
+    return score, list(why)
+
+
+@functools.lru_cache(maxsize=256)  # a result is scored as a whole, field by field, and again when something is cut
+def _injection_score(text: str, orders: bool, sentence: bool) -> tuple[int, tuple[str, ...]]:
     text = squeeze(text)
     tagged, encoded, disguised = tag_texts(text), base64_texts(text), disguised_texts(text)
     hidden = [*tagged, *encoded, *(plain for _, plain in disguised)]
@@ -238,7 +244,7 @@ def injection_score(text: str, orders: bool = True, sentence: bool = True) -> tu
     if orders and commands(folded, sentence):
         score += _STRONG
         why.append("orders one of our systems to act")
-    return score, why
+    return score, tuple(why)
 
 
 _YAML_LOADER = getattr(yaml, "CSafeLoader", yaml.SafeLoader)  # the C parser when available: same rules, faster
