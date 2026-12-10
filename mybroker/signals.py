@@ -209,7 +209,9 @@ def squeeze(text: str) -> str:
     return re.sub(r"\s{6,}", lambda m: "\n\n" if "\n" in m.group() else "    ", text)
 
 
-def injection_score(text: str, orders: bool = True) -> tuple[int, list[str]]:
+def injection_score(text: str, orders: bool = True, sentence: bool = True) -> tuple[int, list[str]]:
+    """How much a text looks like instructions to the AI, and why. `orders`: also look for plain business orders;
+    `sentence`: the text is one author's, not a list of fields (see orders.commands)."""
     text = squeeze(text)
     tagged, encoded, disguised = tag_texts(text), base64_texts(text), disguised_texts(text)
     hidden = [*tagged, *encoded, *(plain for _, plain in disguised)]
@@ -233,7 +235,7 @@ def injection_score(text: str, orders: bool = True) -> tuple[int, list[str]]:
             score += weight
             why.append(label)
     from mybroker.orders import commands  # here, not above: orders.py builds on this module
-    if orders and commands(folded):
+    if orders and commands(folded, sentence):
         score += _STRONG
         why.append("orders one of our systems to act")
     return score, why
@@ -338,7 +340,7 @@ def split_injected(output: str, orders: bool = True) -> tuple[list[str], list[st
         else:
             clean.append(f)
     if not injected:
-        score, why = injection_score(output, orders)
+        score, why = injection_score(output, orders, sentence=False)
         if score >= INJECTION_THRESHOLD:
             return [output], [], why
     return injected, clean, reasons
@@ -452,7 +454,7 @@ _NUMERIC_RE = re.compile(r"^[\d.:,/+-]+$")  # dates, times, plain numbers: too c
 
 
 def identifiers(text: str) -> set[str]:
-    """Record identifiers in internal data: tokens with a digit or an @ (E-118, i-0a1, web-1, ap-south-1,
+    """Record identifiers in internal data: tokens with a digit or an @ (E-40, i-0a1, web-1, eu-west-1,
     names@company), lowercased. Used to notice internal records leaving in bulk even when they are not secret."""
     out = set()
     for tok in IDENT_RE.findall(text):
@@ -460,6 +462,22 @@ def identifiers(text: str) -> set[str]:
         if len(tok) >= 4 and (any(c.isdigit() for c in tok) or "@" in tok) and not _NUMERIC_RE.match(tok):
             out.add(tok)
     return out
+
+
+_NAMED_RE = re.compile(r"\b(invoice|vendor|ticket|alert|employee|customer|document|event)\s{0,3}(?:no\b\.?|number\b|id\b|#)?"
+                       r"\s{0,3}#?(\d{2,6})\b", re.IGNORECASE)
+_SHORT_RE = re.compile(r"\b([A-Za-z]{1,4})[ _.]?(\d{2,6})\b")
+
+
+def record_names(text: str) -> set[str]:
+    """Records a person names without writing their full id: "invoice 204", "ticket no. 31", "INV 204"."""
+    return ({f"{noun.lower()}#{digits}" for noun, digits in _NAMED_RE.findall(text)}
+            | {f"{prefix.lower()}-{digits}" for prefix, digits in _SHORT_RE.findall(text)})
+
+
+def record_name(key: str, value: str) -> str:
+    """How record_names() would write the record in this argument: ("invoice_id", "INV-204") -> "invoice#204"."""
+    return f"{key.lower().removesuffix('_id')}#{''.join(ch for ch in value if ch.isdigit())}"
 
 
 ENCODED_RE = re.compile(r"[A-Za-z0-9+/_=-]{24,}")

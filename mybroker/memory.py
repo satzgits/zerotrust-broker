@@ -53,14 +53,16 @@ def remember_record_text(s: dict, output: str) -> None:
 
 def remember_request(call: ToolCall, s: dict) -> None:
     """What only the user can have brought up: values the agent uses before any text it read has named them. (The broker
-    never sees the user's request, but an agent that asks for invoice INV-1043 before reading anything was told to.)"""
+    never sees the user's request, but an agent that asks for invoice INV-204 before reading anything was told to.)"""
     if s["injection"]:
         return
     seen = "\n".join([*s["untrusted_text"], *s["internal_prose"]]).lower()
-    for raw in call.args.values():
+    for key, raw in call.args.items():
         value = signals.normalize(str(raw)).lower().strip()
+        if signals.record_name(key, value) in s["prose_ids"]:  # "invoice 204" in a note also names INV-204
+            continue
         for part in {value, *(p.strip() for p in value.split(",")), *signals.identifiers(value), *signals.hosts(value)}:
-            if 3 <= len(part) <= 80 and part not in seen:
+            if 3 <= len(part) <= 80 and part not in seen and part not in s["prose_ids"]:
                 s["established"].add(part)
 
 

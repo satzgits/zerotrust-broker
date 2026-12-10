@@ -8,6 +8,8 @@ data, with the attacker's text where there is one). Calls go through decide() an
 broker; nothing is sent to a tool server, nothing is written to the audit log, and learned indicators are kept in a
 private, in-memory store. "After" runs the same scenario with a changed policy: one of the ready-made changes below,
 or any edit of policy.yaml. The playground listens on localhost only.
+
+The records below are demonstration data: no rule of the broker reads them.
 """
 
 import argparse

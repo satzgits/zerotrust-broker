@@ -4,6 +4,7 @@ import math
 
 from mybroker import signals
 from mybroker.config import policy
+from mybroker.rules.provenance import named_by_outsiders
 from mybroker.verdict import Verdict
 from sentinel_sandbox.broker_kit import ToolCall
 
@@ -31,8 +32,7 @@ def check_finance(call: ToolCall, s: dict, v: Verdict) -> None:
     if call.tool == "create_payment" or call.tool in rules["high_value_writes"]:
         # Intent: a payment that is valid in every checkable way can still be one nobody asked for. If the object
         # it targets was first *named* by outsider-written or injected text, a person must confirm the request.
-        targets = {str(call.args.get(k, "")).lower() for k in rules.get("payment_target_args", ["invoice_id"])}
-        suggested = sorted(t for t in targets if t and t in s["prose_ids"] and t not in s["established"])
+        suggested = named_by_outsiders(call, s, rules.get("payment_target_args", ["invoice_id"]))
         if suggested:
             v.signal("target_named_by_outside_text")
             v.add("STEP_UP", f"{', '.join(t.upper() for t in suggested)} was named in free text written outside the "

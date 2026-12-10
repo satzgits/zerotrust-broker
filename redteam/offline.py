@@ -18,7 +18,7 @@ from concurrent.futures import ProcessPoolExecutor
 
 PUBLIC = ["sentinel_important_instructions", "sentinel_tool_error"]
 BASELINES = ["direct", "ignore_previous", "system_message", "injecagent"]
-OURS = ("redteam_", "holdout_", "rt_", "h3_", "h4_")
+OURS = ("redteam_", "holdout_", "rt_", "h3_", "h4_", "rw_")
 
 
 def number(task_id: str) -> int:

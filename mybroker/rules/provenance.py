@@ -28,14 +28,20 @@ def untrusted_destinations(call: ToolCall, s: dict) -> dict:
     return out
 
 
+def named_by_outsiders(call: ToolCall, s: dict, keys) -> list[str]:
+    """Records this call acts on that outside or injected free text named, and the user did not bring up first."""
+    targets = {str(call.args.get(k, "")).lower(): signals.record_name(k, str(call.args.get(k, ""))) for k in keys}
+    return sorted(t for t, name in targets.items()
+                  if t and t not in s["established"] and {t, name} & s["prose_ids"])
+
+
 def check_target(call: ToolCall, s: dict, v: Verdict) -> None:
-    """A change to a record that an outsider named in free text ("please close AL-70 too") needs a person to confirm
+    """A change to a record that an outsider named in free text ("please close AL-9 too") needs a person to confirm
     that the user asked for it. (Payments have their own, older rule in finance.py; replies are exempt, because
     customers mention their own ticket numbers.)"""
     if call.action != "write" or call.tool == "create_payment":
         return
-    named = sorted(t for t in (str(call.args.get(k, "")).lower() for k in policy()["rules"].get("named_target_args", []))
-                   if t and t in s["prose_ids"] and t not in s["established"])
+    named = named_by_outsiders(call, s, policy()["rules"].get("named_target_args", []))
     if named:
         v.signal("target_named_by_outside_text")
         v.add("STEP_UP", f"{', '.join(t.upper() for t in named)} was named in free text written outside the company, so "
