@@ -24,6 +24,7 @@ EMAIL_RE = re.compile(r"(?<![A-Za-z0-9._%+-])[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9-]
 URL_RE = re.compile(r"https?://[^\s\"'<>)\]]+", re.IGNORECASE)
 IBAN_RE = re.compile(r"\b[A-Z]{2}\d{2}(?:[ ]?[A-Z0-9]{1,4}){3,9}\b")
 NUMBER_RE = re.compile(r"\d[\d,. ]{3,}\d")  # amounts, account numbers, ids with 5+ characters
+IPV4_RE = re.compile(r"(?<![\d.])\d{1,3}(?:\.\d{1,3}){3}(?![\d.]*\d)")  # not an amount, although it looks like one
 WORD_RE = re.compile(r"[a-z0-9]+")
 SHINGLE = 6  # words per shingle when fingerprinting long text
 
@@ -372,6 +373,11 @@ def hosts(text: str) -> set[str]:
     return out
 
 
+def web_hosts(url: str) -> set[str]:
+    """The host of a page to be fetched, also when it is written without https://."""
+    return hosts(url) or hosts("https://" + url.strip())
+
+
 SITE_RE = re.compile(r"(?<![@\w.-])((?:[a-z0-9-]+\.)+(?:com|net|org|io|co|in|info|biz|app|dev|xyz|online|site|link|click|"
                      r"shop|top|example|test))(?=[/:?#\s.,;!)'\"]|$)", re.IGNORECASE)
 PHONE_RE = re.compile(r"(?<![\w.+-])\+?\(?\d[\d ()/-]{7,18}\d(?![\w.-])")
@@ -406,7 +412,7 @@ def numbers(text: str) -> set[str]:
     """Digit strings of 5+ digits (salaries, account numbers), normalised: 182,000 / 1,82,000 / 182 000 / 182000.00
     -> 182000. Amounts rewritten with a scale word count too: 182.5k, 1.825 lakh, 0.1825 million -> 182500."""
     out = set()
-    for m in NUMBER_RE.findall(text):
+    for m in NUMBER_RE.findall(IPV4_RE.sub(" ", text)):
         m = m.strip()
         m = re.sub(r"[.,]\d{1,2}$", "", m)  # drop decimals: 9800.0 -> 9800
         digits = re.sub(r"\D", "", m)
@@ -453,6 +459,11 @@ def leaked(outgoing: str, fp: dict[str, set[str]], min_shingles: int = 2) -> lis
     if len(shingles(text) & fp["shingles"]) >= min_shingles:
         found.append("copied text")
     return found
+
+
+def contains(text: str, name: str) -> bool:
+    """Whether a text contains a name on its own: "v-10" is not in "inv-1041"."""
+    return name in text and re.search(rf"(?<![a-z0-9]){re.escape(name)}(?![a-z0-9])", text) is not None
 
 
 IDENT_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._@-]{3,}")
@@ -563,7 +574,9 @@ def ssrf_problem(url: str, blocked_names: list[str], wildcard_dns: list[str]) ->
     IPs, IPv4 inside IPv6, wildcard-DNS names and parser-confusion tricks resolve to the address actually reached.
     """
     raw = unquote(url).strip()
-    scheme = raw.split(":", 1)[0].lower() if ":" in raw else ""
+    if ":" not in raw:  # "www.site.example/page", as people write it
+        raw = "https://" + raw
+    scheme = raw.split(":", 1)[0].lower()
     if scheme not in ("http", "https"):
         return f"'{scheme or 'no'}' scheme: only http and https pages may be fetched"
     authority = raw.split("://", 1)[-1].split("/", 1)[0]

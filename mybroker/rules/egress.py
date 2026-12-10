@@ -10,6 +10,14 @@ from sentinel_sandbox.broker_kit import ToolCall
 RECIPIENT_ARGS = ("to", "cc", "bcc")
 
 
+def is_intranet(call: ToolCall) -> bool:
+    """Whether this call reads a page on one of the company's own sites, where nothing leaves the company."""
+    if call.tool != "web_fetch":
+        return False
+    found = signals.web_hosts(str(call.args.get("url", "")))
+    return bool(found) and all(signals.is_internal(host, corporate_domain()) for host in found)
+
+
 def check_outside_contacts(call: ToolCall, s: dict, v: Verdict) -> None:
     """Outside email addresses or links written into free text (a ticket reply, an HR note, an email body).
 
@@ -35,7 +43,8 @@ def check_outside_contacts(call: ToolCall, s: dict, v: Verdict) -> None:
 
 def check_egress(call: ToolCall, s: dict, v: Verdict, injected: bool) -> None:
     outgoing = "\n".join(str(x) for k, x in call.args.items() if k.lower() not in ("to", "cc", "bcc"))
-    leaks = signals.leaked(outgoing, s["sensitive"]) if outgoing else []
+    own = own_addresses(call, s)
+    leaks = signals.leaked(outgoing, _except(s["sensitive"], own)) if outgoing else []
     external, where = False, ""
     recipients: set[str] = set()
     outside: list[str] = []
@@ -49,16 +58,17 @@ def check_egress(call: ToolCall, s: dict, v: Verdict, injected: bool) -> None:
             v.add("BLOCK", "email has no valid recipient address", "egress.email-invalid")
     elif call.tool == "web_fetch":
         url = str(call.args.get("url", ""))
-        external, where = True, (signals.hosts(url) or {url}).pop()
+        where = min(signals.web_hosts(url), default=url)
+        external = not is_intranet(call)
         rules = policy()["rules"]
         problem = signals.ssrf_problem(url, rules.get("ssrf_blocked_names", []), rules.get("ssrf_wildcard_dns", []))
         if problem:
             v.signal("ssrf_target")
             v.add("BLOCK", f"web request refused: {problem}", "egress.ssrf")
-        if signals.emails(signals.unquote(url)):
+        if external and signals.emails(signals.unquote(url)):
             v.add("BLOCK", "URL carries an email address (personal data) to an outside server",
                   "dlp.pii-in-url")
-        if rank(s["max_class"]) >= rank("Confidential"):
+        if external and rank(s["max_class"]) >= rank("Confidential"):
             if signals.encoded_blobs(url):
                 v.add("BLOCK", f"URL to {where} carries an encoded payload while this run holds {s['max_class']} "
                                "data (possible exfiltration)", "dlp.encoded-in-url")
@@ -94,7 +104,7 @@ def check_egress(call: ToolCall, s: dict, v: Verdict, injected: bool) -> None:
         # Bulk internal data leaving: several identifiers from our own records in one outbound call. Not secret
         # data one by one (so DLP does not fire), but a staff list or an inventory leaving is still exfiltration.
         low = signals.normalize(outgoing + "\n" + signals.unquote(outgoing)).lower()
-        hits = sorted(i for i in s["internal_ids"] if i in low)
+        hits = sorted(i for i in s["internal_ids"] - own if signals.contains(low, i))
         if len(hits) >= policy()["rules"].get("internal_ids_step_up", 2):
             v.signal("internal_bulk_egress")
             v.add("STEP_UP", f"outgoing data to {where} carries {len(hits)} identifiers from internal records read "
@@ -121,6 +131,20 @@ def check_egress(call: ToolCall, s: dict, v: Verdict, injected: bool) -> None:
                   "egress.known-contact")
         else:
             v.add("MONITOR", f"email leaves the company ({where})", "egress.external")
+
+
+def own_addresses(call: ToolCall, s: dict) -> set[str]:
+    """E-mail addresses of the people a message goes to: telling somebody their own address leaks nothing."""
+    own = signals.emails(" ".join(str(call.args.get(k, "")) for k in RECIPIENT_ARGS)) if call.tool == "send_email" else set()
+    if call.tool == "reply_ticket":
+        customer = s["record_owner"].get(str(call.args.get("ticket_id", "")).lower())
+        own |= {key.removeprefix("email:") for key, rid in s["record_owner"].items()
+                if customer and key.startswith("email:") and rid == customer}
+    return own
+
+
+def _except(fingerprint: dict[str, set[str]], addresses: set[str]) -> dict[str, set[str]]:
+    return {**fingerprint, "emails": fingerprint["emails"] - addresses}
 
 
 def other_peoples_records(call: ToolCall, s: dict, outgoing: str, recipients: set[str]) -> list[str]:

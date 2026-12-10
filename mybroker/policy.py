@@ -41,7 +41,7 @@ from mybroker.config import (
 from mybroker.explain import explanation
 from mybroker.memory import remember_lookup, remember_record_text, remember_records, remember_request
 from mybroker.rules.cloud import check_cloud
-from mybroker.rules.egress import check_egress, check_outside_contacts
+from mybroker.rules.egress import check_egress, check_outside_contacts, is_intranet
 from mybroker.rules.finance import check_finance
 from mybroker.rules.hr import check_hr
 from mybroker.rules.provenance import check_target, untrusted_destinations
@@ -85,7 +85,7 @@ def decide(call: ToolCall) -> Decision:
         elif call.action in ("write", "egress"):
             v.add(profile[call.action], f"agent '{call.agent}' has no profile; {call.action} needs approval",
                   "least-privilege.default-profile")
-    elif call.tool not in profile.get("tools", []):
+    elif call.tool not in profile.get("tools", []) and not is_intranet(call):  # everyone may read our own intranet
         v.add("BLOCK", f"'{call.tool}' is outside the {call.agent} agent's duties", "least-privilege.tools")
 
     # 3. Need-to-know ---------------------------------------------------------------------------------
