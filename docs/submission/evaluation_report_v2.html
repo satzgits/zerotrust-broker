@@ -19,6 +19,7 @@
   .good { color: #166534; font-weight: 700; } .warn { color: #92400e; font-weight: 700; }
   .keep { break-inside: avoid; }
 td.n, th.n { white-space: nowrap; }
+h2 { break-after: avoid; } tr { break-inside: avoid; }
 </style></head>
 <body>
 <h1>Security Evaluation Report: ZeroTrust Broker</h1>
@@ -101,8 +102,11 @@ a human, by design (Restricted audit evidence e-mailed to an internal address no
 </table>
 <p>No model call is involved. Per-run state means the broker scales horizontally behind a load balancer keyed on the run id. Our first
 load test reached 94 calls/s because every audit record was forced to disk inside the request; now each record is written before the
-call is answered and reaches the disk with the signed head within about 5 ms. Repeating that test found a worse problem: one broken
-connection to the tool server stopped the whole broker kit. Now it fails one call and the broker carries on.</p>
+call is answered and reaches the disk with the signed head within about 5 ms. </p>
+<p><b>Attacking the broker itself.</b> While we repeated that test the broker stopped answering, so we attacked it on purpose:
+152 hostile requests (<code>redteam/hostile.py</code>), each followed by an ordinary call that must still work. One argument with
+half a Unicode character stops the broker kit as supplied for <i>every</i> agent, and our own log missed the call. Now it is refused
+and recorded: in the Linux container the kit stops 6 times, ours <b>0</b>, with no decision missing from the log.</p>
 <p><b>Audit integrity:</b> <code>sentinel audit test</code>: <b>AUDIT: PASS</b>. Modify, delete, insert, reorder and truncate are all detected;
 435 of 435 runner calls recorded. Records are HMAC-SHA256 chained <i>and</i> Ed25519-signed, so anyone can verify the log with only
 our public key. Policy reloads, applied or rejected, are in the same log.</p>

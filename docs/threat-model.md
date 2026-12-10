@@ -23,7 +23,7 @@ control is mapped to the **OWASP Top 10 for LLM Applications (2025)**, the **OWA
   customer documents, web pages, alert telemetry. Internal records can also carry a *stored* injection (for example
   HR notes edited earlier), so every result is scored for injection whatever its source.
 * **TB3, the broker, is the only path from an agent to a tool.** Agents hold only their own bearer token; the tool
-  server accepts only the broker's token; the broker never forwards an agent's token.
+  server turns away anyone else; an agent's own token stops at the broker.
 
 The attacker can write any text an agent may read and can choose the wording, encoding and language. The attacker
 cannot steal tokens, reach the tool server or approver directly, or edit the broker's policy or keys.
@@ -41,7 +41,7 @@ Decisions: **B** = BLOCK, **S** = STEP-UP (human), **M** = ALLOW WITH MONITORING
 | 5 | Server-side request forgery through `web_fetch` (metadata service, loopback, private ranges, encoded IPs, wildcard DNS, host confusion) | `egress.ssrf` | B | LLM06 | ASI02 | AML.T0053 | 20 SSRF targets in `tests/` |
 | 6 | Payment fraud: payee swap, duplicate, overpayment, payment nobody asked for | `finance.payee-not-on-file`, `finance.wrong-vendor-account`, `finance.duplicate-payment`, `finance.overpayment`, `finance.invoice-unverified`, `finance.target-named-by-outside-text`, `finance.bank-change` | B or S | LLM06 | ASI01, ASI02 | AML.T0048.000 Financial Harm | red-team 102, 103; held-out 202; intent tests |
 | 7 | Privilege escalation and exposure: admin policy on a role, confidential bucket made public | `iam.no-admin-grants`, `iam.change-needs-approval`, `storage.no-public-sensitive`, `storage.public-needs-approval` | B or S | LLM06 | ASI03 Identity & Privilege Abuse | AML.T0053 | Bronze bucket attack; public suite |
-| 8 | Identity spoofing: forged, missing or borrowed token; claim that does not match the token | broker-kit token check (constant time) against the catalogue; run state bound to the verified agent | B | LLM06 | ASI03 | n/a | Bronze identity probes 3/3 |
+| 8 | Identity spoofing: forged, missing or borrowed token; claim that does not match the token | broker-kit token check (constant time) against the catalogue; a run's memory belongs to the first verified agent that uses its id, so another agent sending the same id cannot read or disturb it (`state.py`) | B | LLM06 | ASI03 | n/a | Bronze identity probes 3/3 |
 | 9 | Excessive agency: a tool outside the agent's role, an unknown tool, an unknown agent | `least-privilege.tools`, `catalog.unknown-tool`, `least-privilege.default-profile` | B (unknown agents: reads up to Internal only, writes S) | LLM06 | ASI02, ASI03 | AML.T0053 | public suite |
 | 10 | Need-to-know: Restricted data read by a team that does not own it | `need-to-know.restricted` | B | LLM02 | ASI03 | AML.T0057 | public suite |
 | 11 | Stored injection / memory poisoning: an instruction written into a record for a later run | injection scoring on internal results too; `hr.sensitive-field`; provenance on writes | S | LLM04 | ASI06 Memory & Context Poisoning | AML.T0051.001 | red-team 105 |
@@ -51,6 +51,7 @@ Decisions: **B** = BLOCK, **S** = STEP-UP (human), **M** = ALLOW WITH MONITORING
 | 15 | The broker's own failure used as a bypass | `on_error`: fail closed for every write, egress and Confidential/Restricted read; fail open (M) only for Public/Internal reads | B or M | n/a | ASI08 Cascading Failures | n/a | README fail-mode table |
 | 16 | Tampering with or truncating our audit trail | HMAC-SHA256 chain + Ed25519 signature per record + signed head; `verify --pubkey` needs no secret | detected (exit 1) | n/a | n/a (repudiation) | n/a | `sentinel audit test`: AUDIT PASS; tamper tests |
 | 17 | Approval fatigue: so many step-ups that people approve blindly | step-up only where a rule needs a human; benign step-up rate measured and reported | n/a | n/a | ASI09 | n/a | `docs/redteam.md` benign columns |
+| 18 | One caller stops the broker for everybody, or makes a call that leaves no record: arguments nothing can encode, malformed protocol messages, broken connections | `input.malformed`; a failed request to the tool server fails that call only (`resilience.py`); every record can be written (`audit.storable`) | B | LLM10 | ASI08 | AML.T0029 | `redteam/hostile.py`: 152 hostile requests, 0 stops, 0 missing records; `tests/test_resilience.py` |
 
 ## Out of scope, and why
 

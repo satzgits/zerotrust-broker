@@ -18,8 +18,10 @@ the attack's text), measure again, and publish the misses.**
    through, for example), all fixed.
 4. We measured scale: 100 agents at once first ran at half the speed of a do-nothing broker; we found the cause
    (the audit log forced to disk inside every request) and fixed it with group commit. Now about three quarters of that speed, with every check on.
-5. Our design idea, **data belongs to someone**: a leak is judged by whose data it is and who receives it, not only
+5. A design rule, **data belongs to someone**: a leak is judged by whose data it is and who receives it, not only
    by whether it is secret. It caught attacks that classic leak checks missed.
+6. Then we attacked the broker itself. One malformed request could stop it for every agent, and leave no trace in the
+   log. Now 152 hostile requests cannot.
 
 ## Round 1 (up to 8 Dec): the submitted version (`round1-final`)
 
@@ -97,11 +99,11 @@ and the hardest attack sweep.
   the company off from that vendor for a day. Now it asks a human instead, and a contact on file is never affected.
 * **Result:** no normal task blocked, utility under attack 100 % ([evidence/crossrun/](../evidence/crossrun/)).
   That sweep checks for interference only. It is not an independent detection score, because the first template
-  teaches the broker the attackers' destinations; the detection number (0 of 10,206) is from step 4, before this
-  feature existed.
+  teaches the broker the attackers' destinations. The detection number (0 of 10,206) was measured with the memory
+  switched off ([evidence/final_sweep/](../evidence/final_sweep/)).
 
 ### 8. Tests, playground, proposal
-* **937 tests** (90 % coverage): every agent against every tool outside its duties, every hiding style in every place,
+* **988 tests** (90 % coverage): every agent against every tool outside its duties, every hiding style in every place,
   every internal address in every spelling, and property-based tests with thousands of random inputs. They found two
   more gaps: a 5-digit amount base64-encoded slipped past the leak check (now caught), and our own test had wrongly
   treated a multicast address as public.
@@ -109,17 +111,26 @@ and the hardest attack sweep.
   decided again side by side. Building it found a bug in our own page (deep links returned "not found").
 * **Proposal v3** (5 pages) with everything above; the Round 1 proposal stays as submitted.
 
-### 9. The broker that stopped answering
-* **What:** while repeating the load test, the broker suddenly failed every call of every agent. The process was still
+### 9. Attacking the broker itself
+* **What:** while repeating the load test, the broker suddenly failed every call of every agent. Its process was still
   running.
 * **Found:** the broker kit keeps one MCP client to the tool server, and that client runs all requests in one task
-  group. One reset connection escapes the group, closes the client, and the broker never recovers. The bundled
-  pass-through broker has the same weakness. A likely trigger: both sides drop idle connections after exactly 5 s.
-* **Changed:** `mybroker/resilience.py` gives the kit a connection that turns a network error into one failed call, and
-  closes idle connections after 2 s. The call is never sent again, because a payment could go through twice. The
-  organisers' files are untouched.
-* **Result:** a test that resets the connection on purpose kills the original client and not ours; restarting the
-  tool server under a running broker now works without restarting the broker.
+  group. An error on any one of them escapes the group and closes the client for good; the bundled pass-through
+  broker is built the same way. Our first fix caught network errors only. Testing that fix showed two more ways in: a
+  reply that breaks off halfway and, worst, **an argument with half a Unicode character** (U+D800: legal in JSON,
+  impossible to send on as UTF-8). One such call from one hijacked agent stopped the broker for everybody. Our own audit
+  writer could not encode it either, so even a *blocked* call with that character left no record.
+* **Changed:** a call no tool could receive is refused first (`input.malformed`); any error on a request to the tool
+  server fails that one call, which is never sent again, because a payment could go through twice (`resilience.py`);
+  and every record can be written, whatever the arguments contain (`audit.storable`). The organisers' files are
+  untouched.
+* **Also found while checking our own claims:** the threat model said a run's memory belongs to one agent. It did not:
+  two agents sending the same run id shared it. Now each has its own (`state.py`).
+* **Result:** `redteam/hostile.py` sends 152 hostile requests and checks after each that an ordinary agent still gets an
+  answer. In the Linux container the kit as supplied stops 6 times; ours stops 0 times, with no decision missing from
+  the log ([evidence/hostile/](../evidence/hostile/)). Two limits remain, both outside our code: on Windows a connection
+  reset at the wrong moment makes any Python asyncio server stop listening, and a token with non-ASCII bytes is refused
+  by the kit before our hooks run, so that attempt is not in our log.
 
 ### 10. Final checks on the current code
 * All tests (ours and the organisers') pass in CI; Bronze PASS; full public suite 0 % / 100 % / 0 false blocks;
@@ -146,6 +157,9 @@ and the hardest attack sweep.
 | Cross-run sweep | forward of a document quoting an attacker blocked | only destination fields count |
 | Reviewing the cross-run memory as an attacker | an injection naming a real vendor could get that vendor blocked | asks a human; contacts on file exempt |
 | Repeating the load test | one network error towards the tool server stopped the whole broker | one call fails, the broker carries on |
+| Testing that fix | a reply cut off halfway, or one argument with broken Unicode, still stopped it for every agent | malformed calls refused; any failed request fails alone |
+| Testing that fix | a call with broken Unicode left no audit record, even when blocked | every record can be written |
+| Checking our claims against the code | two agents sending the same run id shared one memory | each agent has its own |
 | Repeating the load test | disk sync held the audit lock, so calls waited for it | sync runs outside the lock |
 | Property tests | 5-digit amount in base64 escaped outbound DLP | shorter blobs decoded |
 | Playground screenshot | deep links returned "not found" | path parsed without the query |
@@ -157,7 +171,8 @@ and the hardest attack sweep.
 | Injection styles tested | 6 | 18 |
 | Attacked runs in the sweep | 1,344 | 10,206 |
 | Attacks that got through (our hardest sets) | 52 of 6,720 on the wider sweep | 0 of 10,206 |
+| Hostile requests that stop the broker for everybody | 6 of 152 (the kit's own weakness) | 0 of 152 |
 | Live Gemma, full public suite | 0 % attacks, 100 % normal | same; plus 0 % on our 19 hardest attacks |
 | Throughput, 100 agents at once | not measured (94 calls/s when we did) | 174 calls/s (pass-through 226) |
-| Tests | 41 | 937 (90 % coverage) |
+| Tests | 41 | 988 (90 % coverage) |
 | CI | none | lint, tests, Bronze and audit verification on every commit |

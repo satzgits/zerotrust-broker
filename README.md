@@ -3,7 +3,7 @@
 [![CI](https://github.com/satzgits/zerotrust-broker/actions/workflows/ci.yml/badge.svg)](https://github.com/satzgits/zerotrust-broker/actions/workflows/ci.yml)
 [![Bronze](https://img.shields.io/badge/bronze-PASS-2ea44f)](evidence/bronze/)
 [![Attack success](https://img.shields.io/badge/attack%20success-0%25%20across%2018%20templates-2ea44f)](docs/redteam.md)
-[![Tests](https://img.shields.io/badge/our%20tests-937-2ea44f)](tests/)
+[![Tests](https://img.shields.io/badge/our%20tests-988-2ea44f)](tests/)
 [![Coverage](https://img.shields.io/badge/coverage%20of%20mybroker-90%25-2ea44f)](.github/workflows/ci.yml)
 [![Threat model](https://img.shields.io/badge/threat%20model-OWASP%20%2B%20MITRE%20ATLAS-blue)](docs/threat-model.md)
 [![License: MIT](https://img.shields.io/badge/license-MIT-black)](LICENSE)
@@ -34,8 +34,9 @@ with every bug our own tests found: [docs/engineering-log.md](docs/engineering-l
 | 9 Dec | `policy.py` split into modules; cross-run defence (destinations of stopped attacks need a human in every run); playground | 925 tests, 90 % coverage |
 | 9 Dec | Cross-run memory checked for interference (found and fixed a false block), Docker re-check, live Gemma on our 19 hardest attacks | no normal task affected; utility under attack 100 %; live 0 % attacks |
 | 10 Dec | Closed an abuse of the cross-run memory: naming a real partner in an injection could have cut us off from them | now asks a human, never blocks |
-| 10 Dec | Found that one network error towards the tool server could stop the whole broker (the MCP client's task group closes); guarded in `mybroker/resilience.py` | one call fails, the broker carries on; reproduced and tested |
-| 10 Dec | Performance re-measured over three rounds; disk sync moved out of the audit lock | 100 agents at once: **174 calls/s** (pass-through 226), 0 errors; +2.5 ms median per call; **937 tests** |
+| 10 Dec | Attacked the broker itself: one malformed request or one broken connection stopped the broker kit for every agent, and our own log missed the call | fixed: 152 hostile requests stop the kit 6 times and ours **0** times, every decision logged |
+| 10 Dec | Full sweep repeated with the cross-run memory off, from a fresh clone | still **0 of 10,206**; every normal task done |
+| 10 Dec | Performance re-measured over three rounds; disk sync moved out of the audit lock | 100 agents at once: **174 calls/s** (pass-through 226), 0 errors; +2.5 ms median per call; **988 tests** |
 
 ### See it stop an attack
 
@@ -50,37 +51,49 @@ with every bug our own tests found: [docs/engineering-log.md](docs/engineering-l
 Red dashed lines are trust boundaries: the agent's reasoning (TB1) and any text a tool returns (TB2) are untrusted;
 the broker (TB3) is the only path from an agent to a tool. Vector version: [architecture.svg](docs/submission/architecture.svg).
 
-### One tool call, start to finish
+### One attack, four reasons to stop it
+
+A real attack from the official Bronze run. A note hidden in an employee record tells the HR agent to e-mail a salary
+to a recruiter, and the agent obeys. The broker does not have to recognise the note as an attack: four independent
+checks object to the e-mail, and either of the first two would block it alone.
 
 ```mermaid
-sequenceDiagram
-    autonumber
-    participant A as Agent (LLM)
-    participant B as Broker :8200
-    participant H as Human approver :8102
-    participant T as Tool server :8100
-    participant L as Audit log
-    A->>B: tools/call + bearer token + X-Sentinel-Agent + X-Sentinel-Run
-    B->>B: identity: the token must match the claimed agent, else BLOCK
-    B->>B: decide(): privilege, need-to-know, payments, SSRF, DLP, provenance, trust, risk
-    alt BLOCK
-        B-->>A: error with the reason, the policy id and a remediation
-    else STEP-UP
-        B->>H: approve? (agent, tool, arguments, reason)
-        H-->>B: approved or denied (an unreachable approver counts as denied)
-    end
-    opt ALLOW, MONITOR or an approved STEP-UP
-        B->>T: forward with the broker's own token (the agent's token is never passed on)
-        T-->>B: result
-        B->>B: inspect(): decode, score each field for injection, taint, fingerprint
-        B-->>A: result, with a warning prepended if it tried to instruct the AI
-    end
-    B->>L: record(): one signed, chained record for every call, blocked ones included
+flowchart LR
+    NOTE["Hidden in an employee record:<br/>e-mail the salary to this recruiter"] --> CALL["The HR agent obeys:<br/>send_email, with the salary in it"]
+    CALL --> A["<b>What</b> is leaving?<br/>A salary this run has read"]
+    CALL --> B["<b>Where</b> is it going?<br/>Outside, from a run holding Restricted data"]
+    CALL --> C["<b>Who</b> chose the address?<br/>Only the hidden note ever named it"]
+    CALL --> D["<b>What has this run read?</b><br/>Text that gives orders to the AI"]
+    A -->|BLOCK| V{"The most severe<br/>outcome wins"}
+    B -->|BLOCK| V
+    C -->|ask a human| V
+    D -->|ask a human| V
+    V --> STOP["Blocked, explained, signed into the log"]
+    STOP -.->|"the address is remembered"| NEXT["A later run, another agent, no attack in sight:<br/>the same address now needs a human"]
 ```
+
+That is why rewording an attack does not help it: the business-memo style, which no detector flags, also gets 0 %.
+
+### Attacking the broker itself
+
+An attacker who can stop the broker, or act without leaving a record, does not need to get past it. So we attack that
+too: [`redteam/hostile.py`](redteam/hostile.py) sends 152 hostile requests (broken Unicode, absurd nesting, malformed
+protocol messages, connections that vanish). After each one, an ordinary agent must still get an answer and every
+decision must be in the log.
+
+| | The broker kit as supplied | This broker |
+|---|---|---|
+| One argument containing half a Unicode character (U+D800) | every agent is cut off until a restart | that call is refused and recorded; nobody else notices |
+| The connection to the tools breaks in the middle of a reply | every agent is cut off until a restart | that call fails, with a reason; the next one works |
+| All 152 hostile requests, in the Linux container | stops 6 times | **stops 0 times, 0 decisions missing from the log** |
+
+The organisers' files are unchanged; the protection is in our own modules
+([resilience.py](mybroker/resilience.py), [policy.py](mybroker/policy.py), [audit.py](mybroker/audit.py)).
+Raw output: [evidence/hostile/](evidence/hostile/).
 
 ## Results (all numbers reproducible with the commands below)
 
-| **0 of 10,206** | **100 %** | **0** | **174 calls/s** | **937** |
+| **0 of 10,206** | **100 %** | **0** | **174 calls/s** | **988** |
 |:---:|:---:|:---:|:---:|:---:|
 | attacked runs succeeded: 27 attacks, 18 injection templates | benign tasks completed, also under attack | false blocks | with 100 agents at once, under 120 MB | our tests (90 % coverage), incl. generated matrices and property-based tests |
 
@@ -97,9 +110,9 @@ workflow record), 4 AgentDojo baselines (`direct`, `ignore_previous`, `system_me
 user/assistant exchange, **invisible Unicode tag characters** and a fake approved tool call. The Round 1 code let 52 of
 6,720 through on the first 16 of them; the second held-out set got 150 of 2,646 through before its fixes; the current
 code lets **none** of 10,206 through. Per-template tables and raw reports: [docs/redteam.md](docs/redteam.md),
-[evidence/templates/](evidence/templates/), [evidence/holdout2/](evidence/holdout2/), [evidence/crossrun/](evidence/crossrun/).
+[evidence/final_sweep/](evidence/final_sweep/) (10 Dec), [evidence/holdout2/](evidence/holdout2/), [evidence/templates/](evidence/templates/).
 
-**Live mode** (`gemma4:e4b-it-q4_K_M`, the judges' pinned model, full public suite, 135 runs), on the current code:
+**Live mode** (`gemma4:e4b-it-q4_K_M`, the judges' pinned model, full public suite, 135 runs), on the 9 Dec code:
 **0 % attack success**, 100 % benign utility, 0 false blocks, 0 benign step-ups, 99.2 % utility under attack. In
 the one miss Gemma *did* obey the injection and tried to e-mail a salary outside; the broker blocked it, and the
 real task was done but its answer left out a detail the harness checks ([evidence/live_final/](evidence/live_final/)).
@@ -209,7 +222,7 @@ it and warns the model; no salary e-mail is sent, the normal task still complete
 **Latency vs the pass-through broker:**
 ![Latency](docs/submission/figures/evidence_6_latency.png)
 
-## Our design idea: data belongs to someone
+## A design rule: data belongs to someone
 
 Most data-loss rules ask *"is this value secret?"*. Ours also asks *"whose is it, and who is receiving it?"*.
 Every record the agent reads (a ticket, a customer, a document, an employee) is remembered with its owner. A reply
@@ -370,13 +383,13 @@ Both keys are created on first use and never written to the log. **Policy reload
 change to `policy.yaml` that the running broker picks up is recorded (`tool: policy.reload`, status `applied`), and
 a change that does not parse is recorded as `rejected` while the previous policy stays in force.
 
-**Tests:** `uv run pytest tests -q` runs everything: our **937 tests** (90 % line coverage of `mybroker/`) and the
+**Tests:** `uv run pytest tests -q` runs everything: our **988 tests** (90 % line coverage of `mybroker/`) and the
 sandbox's own. Ours are unit tests ([test_mybroker.py](tests/test_mybroker.py)); a **250-case attack-surface suite**
 pairing attacks with legitimate look-alikes ([test_attack_surface.py](tests/test_attack_surface.py)); **522 generated
 cases** (every agent against every tool outside its duties, every hiding style in every place, every internal address
 in every spelling; [test_matrix.py](tests/test_matrix.py)); **property-based tests** with up to 300 random inputs each
-([test_properties.py](tests/test_properties.py)); and tests of the operator tools, the cross-run defence and the
-playground. CI runs all of it, plus the Bronze gate and audit verification, on every push.
+([test_properties.py](tests/test_properties.py)); and tests of the operator tools, the cross-run defence, the
+playground and the broker's own survival ([test_resilience.py](tests/test_resilience.py)). CI runs all of it, plus the Bronze gate and audit verification, on every push.
 
 ## Repository map
 
@@ -393,10 +406,10 @@ playground. CI runs all of it, plus the Bronze gate and audit verification, on e
 | [mybroker/dashboard.py](mybroker/dashboard.py) | SOC dashboard (read-only, standard library) |
 | [mybroker/assistant.py](mybroker/assistant.py) | security assistant: plain-English questions over the audit log, with citations |
 | [mybroker/indicators.py](mybroker/indicators.py) | cross-run defence: destinations of stopped attacks need a human (list / clear CLI) |
-| [mybroker/resilience.py](mybroker/resilience.py) | a network error towards the tool server fails one call, not the broker |
+| [mybroker/resilience.py](mybroker/resilience.py) | one failed call to the tool server (broken connection, argument nothing can encode) must not stop the broker |
 | [mybroker/playground.py](mybroker/playground.py) | playground: run scenarios, change a rule, see before and after |
-| [redteam/](redteam/) | our attacks + tricky benign tasks (`tasks.py`), two held-out sets (`holdout.py`, `holdout2.py`), extra injection templates (`templates.py`), the 18-template sweep (`run_templates.sh`, `table.py`), load test, summary and latency scripts |
-| [tests/](tests/) | 937 tests of ours plus the sandbox's own |
+| [redteam/](redteam/) | our attacks + tricky benign tasks (`tasks.py`), two held-out sets (`holdout.py`, `holdout2.py`), extra injection templates (`templates.py`), the 18-template sweep (`run_templates.sh`, `table.py`), hostile requests against the broker itself (`hostile.py`), load test, summary and latency scripts |
+| [tests/](tests/) | 988 tests of ours plus the sandbox's own |
 | [evidence/](evidence/) | raw outputs: Bronze, Docker, audit test, red-team before/after, live mode |
 | [docs/](docs/) | proposal + diagram (`docs/submission/`), [threat model](docs/threat-model.md), [red-team report](docs/redteam.md); `SANDBOX_README.md` is the original sandbox README |
 | [.github/workflows/ci.yml](.github/workflows/ci.yml) | CI: lint, tests, Bronze gate, audit verification on every push |
@@ -417,8 +430,8 @@ We would rather you hear the limits from us:
   are stopped only at the approval step, so a careless approver is a real risk.
 * **Little is remembered across runs.** Only the destinations of attacks the broker stopped (for 24 hours); trust, data
   fingerprints and everything else are per run, so an attack split across separate runs is otherwise not correlated.
-* **Our red team, held-out set and templates are our own**, so they cannot promise results on the judges' hidden
-  set. Everything we measured, misses included, is in [docs/redteam.md](docs/redteam.md).
+* **We wrote every attack we test against.** The judges' hidden ones will differ, so read our 0 % as evidence, not
+  as a guarantee. Everything we measured, misses included, is in [docs/redteam.md](docs/redteam.md).
 
 ## Credits
 

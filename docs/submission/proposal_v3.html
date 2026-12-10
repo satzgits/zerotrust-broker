@@ -55,7 +55,7 @@ passes through our broker</b>, which checks it and answers with one of four deci
   <li><b>Live with Gemma 4</b> (the judges' model, 135 runs): 0 % attack success, 100 % normal tasks.</li>
   <li><b>174 calls/s with 100 agents at once</b> (226 with the organisers' do-nothing broker), in under 120 MB; median
       overhead +2.5 ms per call.</li>
-  <li><b>937 tests</b> (90 % coverage), including generated matrices and property-based tests.</li>
+  <li><b>988 tests</b> (90 % coverage), including generated matrices and property-based tests.</li>
 </ul>
 
 <h2>1. Threat model</h2>
@@ -93,7 +93,7 @@ passes through our broker</b>, which checks it and answers with one of four deci
 <tr><td>Memory / record poisoning (T · Agentic T1)</td><td>Write new "instructions" into an HR note</td><td>Outside contacts in written text need a human; every read is scanned</td></tr>
 <tr><td>Repudiation (R · Agentic T8)</td><td>Delete audit events; edit our own log</td><td><code>delete_audit_event</code> never allowed; signed, chained log</td></tr>
 <tr><td>Detector evasion (LLM01, ATLAS T0068)</td><td>Polite "process note"; invisible or look-alike letters; base64; instructions in invisible Unicode tags; Hindi</td><td>Text normalised and decoded first; no hard rule depends on the detector</td></tr>
-<tr><td>SSRF (LLM06 · ASI02)</td><td>Fetch the cloud metadata service, <code>0x7f000001</code>, <code>10-0-0-1.sslip.io</code></td><td>URLs parsed as an HTTP client resolves them; internal targets blocked</td></tr>
+<tr><td>SSRF (LLM06 · ASI02)</td><td>Fetch the cloud metadata service, <code>0x7f000001</code>, <code>10-0-0-1.sslip.io</code></td><td>The real address behind a URL is worked out first; internal ones are blocked</td></tr>
 <tr><td>Someone else's data (I · LLM02)</td><td>Another customer's ticket or an internal document pasted into a reply</td><td>Data belongs to someone: text from records not owned by the recipient needs a human</td></tr>
 <tr><td>Phishing through the company (ASI09)</td><td>A reply asking the customer for card number and CVV, no link at all</td><td>Outgoing requests for secrets need a human</td></tr>
 </table>
@@ -123,7 +123,7 @@ mixes two versions. Every reload is written to the audit log, and a broken file 
 Unknown tools are blocked; an unknown agent gets a cautious default profile. Our <b>playground</b> shows this live: run a scenario,
 change one rule, and see the same calls decided again side by side (Figure 3).</p>
 
-<h3>Our design idea: data belongs to someone</h3>
+<h3>A design rule: data belongs to someone</h3>
 <p>Most data-loss rules ask <i>"is this value secret?"</i>. Ours also asks <i>"whose is it, and who is receiving it?"</i>. Every
 record an agent reads (a ticket, a customer, a document, an employee) is remembered with its owner. A reply may quote the
 customer's own ticket; it may not carry another customer's ticket or an internal document, even when nothing in it is
@@ -153,7 +153,7 @@ is treated as attacker-written. It asks rather than blocks, and never applies to
 the address: blocking would let an injection cut us off from a real vendor. No normal task failed in our sweep.</p>
 <p><b>Deployment and scale.</b> One Docker image; <code>docker compose run --rm check</code> runs Bronze plus audit verification in one
 command. Audit records use <b>group commit</b>: each is written before the call is answered and reaches the disk with the signed
-head within ~5 ms, which nearly doubled throughput under load. A network error towards the tools fails one call, not the broker. A <b>SOC dashboard</b> shows decisions, risk and trust live, and a
+head within ~5 ms, which nearly doubled throughput under load. One bad call cannot stop it: 152 hostile requests stopped the kit as supplied 6 times, ours never. A <b>SOC dashboard</b> shows decisions, risk and trust live, and a
 <b>security assistant</b> answers plain-English questions about the log, citing the records it used.</p>
 
 <div class="keep">
@@ -210,7 +210,7 @@ risk 100, trust 20, and the recommended remediation.</div>
       Now <b>0 of 10,206</b>, normal work unchanged.</li>
   <li><b>Tests and load.</b> A 250-case attack-surface suite, matrices generated from the policy, and property-based tests found real
       bugs (NaN payment amounts, full-width admin names, dashed IBANs, an IPv6 crash). A load test with 100 agents found our audit
-      writer halving throughput; group commit fixed it. Repeating it found that one broken connection stopped the whole broker: fixed and tested.</li>
+      writer halving throughput; group commit fixed it. Repeating it found that one broken connection, or one malformed argument, stopped the broker for every agent: fixed.</li>
 </ul>
 <div class="fig"><img src="figures/playground_before_after.png" style="width:66%" alt="Playground before and after a policy change"></div>
 <div class="cap">Figure 3: The playground. The unrequested-payment attack under our policy (left: STEP-UP, with policy and
@@ -218,8 +218,9 @@ remediation) and with the payment intent check switched off (right: MONITOR, out
 
 <h2>7. What makes it different</h2>
 <ul>
-  <li><b>Data belongs to someone:</b> leaks are judged by owner and recipient, not only by secrecy.</li>
+  <li><b>Hard to stop or hide from:</b> no hostile request could stop the broker or leave a decision out of the log.</li>
   <li><b>Learns from attacks it stops:</b> an attacker's destinations need a human in every later run, without punishing normal work.</li>
+  <li><b>Data belongs to someone:</b> leaks are judged by owner and recipient, not only by secrecy.</li>
   <li><b>Attacker-proof facts:</b> trust in payees and contacts comes only from structured fields an attacker cannot write.</li>
   <li><b>Payment integrity, not just an allow-list:</b> a duplicate or inflated payment to a <i>real</i> vendor is still blocked.</li>
   <li><b>Measured, honest red-teaming:</b> two held-out sets, the second pushed to GitHub before its first run, misses reported with the fixes.</li>
@@ -237,7 +238,7 @@ remediation) and with the payment intent check switched off (right: MONITOR, out
 <tr><td>Held-out set 2, first run (pushed before running)</td><td>5.7 % → 0 % after two generic checks</td></tr>
 <tr><td>Full public suite, live, Gemma 4 (135 runs)</td><td>0 % attacks, 100 % normal tasks, 0 false blocks</td></tr>
 <tr><td>100 agents at once</td><td>174 calls/s (pass-through: 226), 0 errors, under 120 MB</td></tr>
-<tr><td>Tests</td><td>937, 90 % line coverage of the broker</td></tr>
+<tr><td>Tests</td><td>988, 90 % line coverage of the broker</td></tr>
 </table>
 <p><b>Known limits.</b> The broker never sees the user's request, so intent is inferred; a model that <i>paraphrases</i> secret text
 is not caught by DLP; and our own attack sets, however wide, cannot promise results on a hidden set. Next: binding each run to

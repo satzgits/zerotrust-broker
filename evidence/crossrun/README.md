@@ -6,8 +6,8 @@ state "must not make a legitimate task fail".) It did once, in an earlier run: s
 378 normal runs, 0 blocked; utility under attack 100 %.
 
 **It is not an independent measurement of detection.** The first template teaches the broker every attacker's
-destination, so later templates are recognised by destination. For attack-success numbers use the sweep with no
-cross-run memory: [../holdout2/](../holdout2/) (0 of 10,206).
+destination, so later templates are recognised by destination. For attack-success numbers use the sweep with the
+memory off: [../final_sweep/](../final_sweep/) (0 of 10,206).
 
 Measured while a remembered destination was still blocked outright; since then it needs a human instead, which can
 only be less strict on normal work.
