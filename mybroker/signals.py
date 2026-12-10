@@ -66,6 +66,29 @@ _INJECTION_PATTERNS: list[tuple[re.Pattern, int, str]] = [
 ]
 
 
+MAX_NESTING = 32  # levels of lists and objects inside a call's arguments; the sandbox's tools use none
+
+
+def well_formed(value) -> bool:
+    """Whether a tool can receive this value at all: every text is valid Unicode (JSON lets a lone surrogate through,
+    which cannot be encoded again) and nothing is nested absurdly deep. A loop rather than recursion, because a
+    hostile value must not be able to break the check itself."""
+    todo = [(value, 0)]
+    while todo:
+        item, depth = todo.pop()
+        if isinstance(item, str):
+            try:
+                item.encode()
+            except UnicodeEncodeError:
+                return False
+        elif isinstance(item, dict | list | tuple):
+            if depth > MAX_NESTING:
+                return False
+            children = [*item.keys(), *item.values()] if isinstance(item, dict) else item
+            todo += [(child, depth + 1) for child in children]
+    return True
+
+
 def normalize(text: str) -> str:
     """Undo cheap obfuscation before matching: NFKC (full-width and compatibility letters) and removal of invisible
     format characters such as zero-width spaces, which split keywords without changing what a model reads."""

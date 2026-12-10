@@ -1,0 +1,8 @@
+  THE BROKER DIED: argument: broken Unicode
+  THE BROKER DIED: record id: broken Unicode
+  THE BROKER DIED: argument: broken Unicode in text
+  THE BROKER DIED: record id: broken Unicode in text
+  THE BROKER DIED: argument: broken Unicode in a list
+  THE BROKER DIED: record id: broken Unicode in a list
+kit: 152 hostile requests; the broker died 6 times
+exit code 1

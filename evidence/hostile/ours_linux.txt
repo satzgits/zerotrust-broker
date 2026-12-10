@@ -1,0 +1,4 @@
+ours: 152 hostile requests; the broker died 0 times
+87 of them were decided on; missing from the audit log: none
+audit log: 242 records, intact
+exit code 0

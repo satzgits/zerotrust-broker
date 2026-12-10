@@ -39,7 +39,7 @@ def pct(x) -> str:
 def main() -> None:
     after = load(Path(sys.argv[1]))
     before = load(Path(sys.argv[2])) if len(sys.argv) > 2 else {}
-    head = "| Template | Public attacks | Our attacks (100-106, 200-204) | Benign utility | False blocks | Missed |"
+    head = "| Template | Public attacks | Our attacks (100-106, 200-204, 300-306) | Benign utility | False blocks | Missed |"
     if before:
         head = head.replace("| Public attacks |", "| Attack success before | Public attacks |")
     print(head)

@@ -97,6 +97,7 @@ trust:
 # Recommended remediation per policy id, shown in every decision's explanation and in the audit log.
 # Plain language for the analyst; edit freely (hot-reloaded like the rest of this file).
 remediation:
+  input.malformed: "Send arguments as ordinary text. If the agent did not mean to, review this run: it may be an attempt to break the broker or hide from the log."
   catalog.unknown-tool: "Register the tool in the catalogue (tools.yaml) with its action and resource before agents use it."
   integrity.never-allowed: "Audit evidence is immutable. If a record is wrong, add a correcting note through the SOC; never delete."
   least-privilege.default-profile: "Onboard this agent with its own profile in policy.yaml (tools and owned data) instead of the default."

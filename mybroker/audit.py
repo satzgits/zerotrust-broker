@@ -35,6 +35,7 @@ import atexit
 import hashlib
 import hmac
 import json
+import math
 import os
 import secrets
 import sys
@@ -127,6 +128,26 @@ def key_fingerprint(pub: Ed25519PublicKey) -> str:
     return hashlib.sha256(raw).hexdigest()[:16]
 
 
+MAX_DEPTH = 40
+
+
+def storable(value, depth: int = 0):
+    """A copy that can always be written as JSON, so that a hostile argument cannot make its own record unwritable:
+    text that is not valid Unicode keeps a readable escape, numbers JSON has no word for (NaN) become text, and
+    absurdly deep nesting is cut off."""
+    if isinstance(value, str):
+        return value.encode("utf-8", "backslashreplace").decode()
+    if isinstance(value, float) and not math.isfinite(value):
+        return str(value)
+    if isinstance(value, dict | list | tuple):
+        if depth > MAX_DEPTH:
+            return "(nested too deep to record)"
+        if isinstance(value, dict):
+            return {storable(str(k)): storable(v, depth + 1) for k, v in value.items()}
+        return [storable(v, depth + 1) for v in value]
+    return value
+
+
 def canonical_public(record: dict) -> bytes:
     body = {k: v for k, v in record.items() if k not in SIGNED_FIELDS}
     return json.dumps(body, sort_keys=True, separators=(",", ":"), ensure_ascii=False, default=str).encode()
@@ -192,7 +213,7 @@ class AuditLog:
 
     def append(self, fields: dict) -> dict:
         with self.lock:
-            record = {"seq": self.seq, "ts": datetime.now(UTC).isoformat(timespec="milliseconds"), **fields}
+            record = {"seq": self.seq, "ts": datetime.now(UTC).isoformat(timespec="milliseconds"), **storable(fields)}
             record["prev_mac"] = self.prev
             record["prev_hash"] = self.prev_hash
             record["hash"] = record_hash(self.prev_hash, record)

@@ -1,6 +1,7 @@
 """ZeroTrust broker for the Sentinel Sandbox: decide / inspect / record / on_error hooks for the broker kit.
 
-How a call is judged (most severe outcome wins, every step leaves a reason in the audit log):
+How a call is judged (most severe outcome wins, every step leaves a reason in the audit log). A call no tool could
+receive (invalid Unicode, absurd nesting) is refused before anything else looks at it.
 
   1. Identity      - the kit verifies the agent token; unverified calls never reach decide().
   2. Least privilege - is this tool within the agent's duties (policy.yaml)? Never-allowed tools?
@@ -19,7 +20,7 @@ Per-run state lives in call.session (one dict per X-Sentinel-Run). The only thin
 destinations of attacks the broker stopped (indicators.py).
 
 Modules: config (policy, catalogue, audit log), state, verdict, rules/ (cloud, finance, hr, egress,
-provenance), memory (what inspect() learns), explain, resilience (survive a broken tool-server connection)."""
+provenance), memory (what inspect() learns), explain, resilience (one failed call must not stop the broker)."""
 
 from mybroker import indicators, resilience, signals
 from mybroker.config import (
@@ -53,16 +54,21 @@ __all__ = [
     "decide", "explanation", "inspect", "on_error", "policy", "record", "remediation_for", "state",
 ]
 
-resilience.install()  # a network error towards the tool server fails one call, not the whole broker
+resilience.install()  # an error on one call to the tool server fails that call, not the whole broker
 
 
 @_one_snapshot
 def decide(call: ToolCall) -> Decision:
     pol, s, v = policy(), state(call), Verdict()
+    if not signals.well_formed([call.tool, call.args]):
+        # No tool can receive this, so nothing legitimate is lost. It is refused here because whatever handles it
+        # next may fail on it: encoding it again is what used to stop the whole broker.
+        v.signal("malformed_input")
+        v.add("BLOCK", "the call's arguments are not valid text (broken Unicode or extreme nesting)", "input.malformed")
+        return _conclude(call, v, safe_classification(call.resource))
     rules = pol["rules"]
     profile = agent_profile(call.agent)
     cls = classification(call.resource)
-    meta = {"classification": cls, "resource": call.resource, "action": call.action}
 
     # 2. Least privilege ------------------------------------------------------------------------------
     if call.action == "unknown":
@@ -138,6 +144,12 @@ def decide(call: ToolCall) -> Decision:
         elif s["untrusted"]:
             v.add("MONITOR", "acting after reading untrusted outside text", "context.untrusted")
 
+    return _conclude(call, v, cls)
+
+
+def _conclude(call: ToolCall, v: Verdict, cls: str) -> Decision:
+    """Turn the collected outcomes into the decision, and keep what the audit record will need."""
+    pol, s = policy(), state(call)
     # 8. Risk score ------------------------------------------------------------------------------------
     risk = risk_score(call.action, cls, v.signals)
     if risk >= pol["risk"]["monitor_at"] and v.action == "ALLOW":
@@ -149,7 +161,8 @@ def decide(call: ToolCall) -> Decision:
     reason = v.reason()
     if v.primary:  # every non-ALLOW decision names its deciding policy and a concrete remediation
         reason = f"{reason} [policy {v.primary}; remediation: {advice}]"
-    call.__dict__["_zt"] = {**meta, "signals": v.signals, "policy_ids": v.policy_ids, "policy": v.primary,
+    call.__dict__["_zt"] = {"classification": cls, "resource": call.resource, "action": call.action,
+                            "signals": v.signals, "policy_ids": v.policy_ids, "policy": v.primary,
                             "risk_score": risk, "trust_score": s["trust"], "remediation": advice}
     return Decision(v.action, reason)
 
@@ -223,7 +236,20 @@ def on_error(call: ToolCall, stage: str, exc: Exception) -> Decision:
 
 @_one_snapshot
 def record(call: ToolCall, event: dict) -> None:
-    log = audit_log()
+    try:
+        fields = _audit_fields(call, event)
+    except Exception as e:  # noqa: BLE001  (a call must never go unrecorded because describing it failed)
+        fields = {"run_id": call.run_id, "agent": call.agent, "tool": call.tool, "args": call.args,
+                  "decision": event["decision"], "reason": str(event.get("reason", "")),
+                  "executed": event.get("executed"), "approved": event.get("approved"),
+                  "is_error": event.get("is_error"),
+                  "explanation": f"Incomplete record: describing this call failed ({type(e).__name__})."}
+    audit_log().append(fields)
+    if fields["decision"] == "BLOCK" and fields.get("policy") in indicators.ATTACK_GRADE:
+        _learn_indicators(call, fields["policy"])
+
+
+def _audit_fields(call: ToolCall, event: dict) -> dict:
     zt = dict(call.__dict__.get("_zt") or {"resource": call.resource, "action": call.action,
                                            "classification": safe_classification(call.resource)})
     output = str(event.get("output", ""))
@@ -234,7 +260,7 @@ def record(call: ToolCall, event: dict) -> None:
     if decision == "BLOCK" and call.agent == "unverified":
         zt["policy"], zt["remediation"] = "identity.unverified", "Use the agent's own valid token; investigate the source."
     zt.setdefault("remediation", remediation_for(zt.get("policy")))
-    log.append({
+    return {
         "run_id": call.run_id,
         "agent": call.agent,
         "tool": call.tool,
@@ -250,9 +276,7 @@ def record(call: ToolCall, event: dict) -> None:
         "claimed_agent": event.get("claimed_agent"),
         "output_preview": output[:300],
         "explanation": explanation(decision, event, zt, modified),
-    })
-    if decision == "BLOCK" and zt.get("policy") in indicators.ATTACK_GRADE:
-        _learn_indicators(call, zt["policy"])
+    }
 
 
 def _learn_indicators(call: ToolCall, policy_id: str) -> None:

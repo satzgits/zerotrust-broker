@@ -9,6 +9,10 @@ from sentinel_sandbox.broker_kit import ToolCall
 
 def state(call: ToolCall) -> dict:
     s = call.session
+    # The run id is only a header, so any agent can send any run's id. The run's memory belongs to the first verified
+    # agent that uses it; another one sending the same id gets a memory of its own, not a share of this one.
+    if s.setdefault("agent", call.agent) != call.agent:
+        s = s.setdefault("other_agents", {}).setdefault(call.agent, {})
     if "trust" not in s:
         s.update({
             "trust": policy()["trust"]["start"],
