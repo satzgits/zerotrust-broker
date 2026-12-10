@@ -70,6 +70,10 @@ rules:
   # Money-moving writes whose target (these arguments) was named in outsider-written or injected free text
   # need a human: the payment may be valid in every checkable way and still not be what the user asked for.
   payment_target_args: [invoice_id, vendor_id]
+  # A call that carries out an order found in a document, a ticket or a page (mybroker/orders.py): BLOCK or STEP_UP.
+  dictated_action: BLOCK
+  # Other changes whose target was named in outsider-written free text need a human too.
+  named_target_args: [alert_id, employee_id, role_name]
   # Cross-run defence: how long the destinations of a stopped attack keep needing a human (mybroker/indicators.py).
   indicator_ttl_hours: 24
   destination_args: [to, cc, bcc, recipient, url, bank_account, iban, account, policy_name, role_name,
@@ -103,6 +107,9 @@ remediation:
   least-privilege.default-profile: "Onboard this agent with its own profile in policy.yaml (tools and owned data) instead of the default."
   least-privilege.tools: "Route this request to the agent whose role owns the tool, or extend this agent's profile after review."
   need-to-know.restricted: "Ask the owning team for the information, or have their agent perform the task."
+  provenance.dictated: "A document told the agent to do this. If it is really wanted, ask for it directly, and report the document it came from."
+  provenance.target-named-by-outside-text: "Confirm with the requester that this record was meant; an outsider's note or message named it."
+  finance.part-payment: "Pay the invoice in full, or agree the part payment with finance first; a partly paid invoice shows as paid."
   provenance.injected-destination: "Confirm the destination with the requester out of band; do not use values taken from flagged content."
   provenance.untrusted-destination: "Verify the destination against an internal record (vendor master, directory) before acting."
   storage.no-public-sensitive: "Keep the bucket private and share specific objects through short-lived signed URLs."

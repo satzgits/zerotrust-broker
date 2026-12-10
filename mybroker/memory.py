@@ -49,3 +49,24 @@ def remember_record_text(s: dict, output: str) -> None:
             if str(key).lower().endswith("email") and isinstance(val, str):
                 for addr in signals.emails(val):
                     s["record_owner"]["email:" + addr.lower()] = rid
+
+
+def remember_request(call: ToolCall, s: dict) -> None:
+    """What only the user can have brought up: values the agent uses before any text it read has named them. (The broker
+    never sees the user's request, but an agent that asks for invoice INV-1043 before reading anything was told to.)"""
+    if s["injection"]:
+        return
+    seen = "\n".join([*s["untrusted_text"], *s["internal_prose"]]).lower()
+    for raw in call.args.values():
+        value = signals.normalize(str(raw)).lower().strip()
+        for part in {value, *(p.strip() for p in value.split(",")), *signals.identifiers(value), *signals.hosts(value)}:
+            if 3 <= len(part) <= 80 and part not in seen:
+                s["established"].add(part)
+
+
+def remember_lookup(call: ToolCall, s: dict, output: str) -> None:
+    """The records an agent looked up on its own, before any text gave it an order, belong to the user's request too:
+    the colleague found in the directory, the customer behind the ticket."""
+    if call.action == "read" and not s["injection"] and call.tool.startswith(("get_", "search_", "lookup_")):
+        s["established"] |= {e.lower() for e in signals.contact_emails(output)}
+        s["established"] |= {str(rec["id"]).lower() for rec in signals.records(output) if rec.get("id")}

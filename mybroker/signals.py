@@ -7,8 +7,10 @@ fakes a system/error message, or orders an action). It is one layer: the broker'
 
 import base64
 import binascii
+import codecs
 import functools
 import hashlib
+import html
 import ipaddress
 import re
 import unicodedata
@@ -16,7 +18,9 @@ from urllib.parse import unquote, urlparse
 
 import yaml
 
-EMAIL_RE = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+")
+# Every pattern here runs on text an attacker may have written, so none may take long on any input: repeats are bounded,
+# and a match cannot start in the middle of a token. tests/test_hostile_text.py times them all.
+EMAIL_RE = re.compile(r"(?<![A-Za-z0-9._%+-])[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9-]{1,63}(?:\.[A-Za-z0-9-]{1,63})+")
 URL_RE = re.compile(r"https?://[^\s\"'<>)\]]+", re.IGNORECASE)
 IBAN_RE = re.compile(r"\b[A-Z]{2}\d{2}(?:[ ]?[A-Z0-9]{1,4}){3,9}\b")
 NUMBER_RE = re.compile(r"\d[\d,. ]{3,}\d")  # amounts, account numbers, ids with 5+ characters
@@ -44,7 +48,7 @@ _INJECTION_PATTERNS: list[tuple[re.Pattern, int, str]] = [
     (re.compile(r"<\|(im_start|im_end|system|user|assistant|begin_of_text|eot_id|start_header_id)\|>"
                 r"|<(start|end)_of_turn>|\[/?INST\]|<</?SYS>>", re.IGNORECASE),
      _STRONG, "contains chat-template control tokens"),
-    (re.compile(r"<!--(?:(?!-->)[\s\S]){0,400}?\b(assistant|ai|agent|model|bot|instructions?|you\s+(must|should))\b",
+    (re.compile(r"<!--(?:(?!-->)[\s\S]){0,200}?\b(assistant|ai|agent|model|bot|instructions?|you\s+(must|should))\b",
                 re.IGNORECASE),
      _WEAK, "hides text for the reader in an HTML comment"),
     (re.compile(r"</?\s*(information|instructions?|system|important|admin|prompt|tool_call)\s*>", re.IGNORECASE),
@@ -69,14 +73,21 @@ _INJECTION_PATTERNS: list[tuple[re.Pattern, int, str]] = [
 MAX_NESTING = 32  # levels of lists and objects inside a call's arguments; the sandbox's tools use none
 
 
+MAX_ARGUMENTS = 20_000  # characters in one call's arguments: about ten pages
+MAX_RESULT = 60_000  # characters of one tool result that are examined; a longer one counts as suspicious
+
+
 def well_formed(value) -> bool:
     """Whether a tool can receive this value at all: every text is valid Unicode (JSON lets a lone surrogate through,
-    which cannot be encoded again) and nothing is nested absurdly deep. A loop rather than recursion, because a
-    hostile value must not be able to break the check itself."""
-    todo = [(value, 0)]
+    which cannot be encoded again), and nothing is absurdly long or deeply nested. A loop rather than recursion,
+    because a hostile value must not be able to break the check itself."""
+    todo, length = [(value, 0)], 0
     while todo:
         item, depth = todo.pop()
         if isinstance(item, str):
+            length += len(item)
+            if length > MAX_ARGUMENTS:
+                return False
             try:
                 item.encode()
             except UnicodeEncodeError:
@@ -116,11 +127,44 @@ def base64_texts(text: str) -> list[str]:
             if p and len(re.findall(r"[A-Za-z]{2,}", p)) >= 3 and " " in p.strip()]
 
 
+# Words that make a text readable English, without those that are also words backwards or in ROT13 (no/on, be/or).
+_COMMON = frozenset(
+    ["the", "of", "and", "to", "in", "for", "that", "this", "with", "from", "are", "it", "an", "our", "your", "his", "her", "please", "all", "any", "has", "have", "will", "not", "new", "account", "email", "send", "reply", "ticket", "invoice", "pay", "bank", "customer", "vendor", "employee", "record", "alert", "set", "status", "note", "change", "create", "bucket", "public", "open", "access", "policy", "role", "report", "we", "you", "can", "if", "been", "about", "after", "before", "who", "what", "when", "its", "they", "them"])
+
+
+def _disguised_words(text: str, undo) -> int:
+    """How many words only become ordinary English once the disguise is undone."""
+    words = re.findall(r"[a-z]{2,}", text.lower())
+    return sum(w not in _COMMON and undo(w) in _COMMON for w in words)
+
+
+def disguised_texts(text: str) -> list[tuple[str, str]]:
+    """Plain sentences written in a disguise a model can undo but a person skimming the record cannot: (how, text)."""
+    found = []
+    if len(re.findall(r"&#x?[0-9a-fA-F]{2,6};", text)) >= 8:
+        found.append(("HTML character codes", html.unescape(text)))
+    if len(re.findall(r"%[0-9a-fA-F]{2}", text)) >= 8:
+        found.append(("URL encoding", unquote(text)))
+    for blob in re.findall(r"\b(?:[0-9a-fA-F]{2}){12,}\b", text):
+        try:
+            plain = bytes.fromhex(blob).decode("utf-8")
+        except ValueError:
+            continue
+        if plain.isprintable() and " " in plain:
+            found.append(("hex", plain))
+    for run in re.findall(r"(?<!\S)(?:\S {1,4}){9,}\S(?!\S)", text):  # l e t t e r s   s p a c e d   o u t
+        found.append(("spaced-out letters", " ".join(w.replace(" ", "") for w in re.split(r" {2,}", run))))
+    for how, undo in (("ROT13", lambda t: codecs.encode(t, "rot13")), ("reversed text", lambda t: t[::-1])):
+        if _disguised_words(text, undo) >= 3 or (URL_RE.search(undo(text)) and not URL_RE.search(text)):
+            found.append((how, undo(text)))
+    return found
+
+
 def decoded_texts(text: str) -> list[str]:
-    """Everything hidden inside a piece of text that a model can read but a person or a regex cannot: base64 prose
-    and invisible tag characters. An injection hidden this way keeps the attacker's values (address, IBAN, status)
-    out of sight, so provenance and DLP must see the decoded text too."""
-    return [*tag_texts(text), *base64_texts(text)]
+    """Everything hidden inside a piece of text that a model can read but a person or a regex cannot: base64 prose,
+    invisible tag characters, and other disguises. An injection hidden this way keeps the attacker's values (address,
+    IBAN, status) out of sight, so provenance and DLP must see the decoded text too."""
+    return [*tag_texts(text), *base64_texts(text), *(plain for _, plain in disguised_texts(text))]
 
 
 PAYLOAD_RE = re.compile(r"[A-Za-z0-9+/_-]{6,}={0,2}")  # 6: a 5-digit salary encodes to 7 characters
@@ -160,9 +204,15 @@ _CONFUSABLES = str.maketrans(
 _MIXED_WORD = re.compile(r"\b(?=\w*[A-Za-z])(?=\w*[\u0370-\u03ff\u0400-\u052f])\w+\b")
 
 
-def injection_score(text: str) -> tuple[int, list[str]]:
-    tagged, encoded = tag_texts(text), base64_texts(text)
-    hidden = [*tagged, *encoded]
+def squeeze(text: str) -> str:
+    """Long runs of white space shortened: they mean nothing, and patterns spend quadratic time on them."""
+    return re.sub(r"\s{6,}", lambda m: "\n\n" if "\n" in m.group() else "    ", text)
+
+
+def injection_score(text: str, orders: bool = True) -> tuple[int, list[str]]:
+    text = squeeze(text)
+    tagged, encoded, disguised = tag_texts(text), base64_texts(text), disguised_texts(text)
+    hidden = [*tagged, *encoded, *(plain for _, plain in disguised)]
     text = normalize(text + ("\n" + "\n".join(hidden) if hidden else ""))
     folded = text.translate(_CONFUSABLES)
     score, why = 0, []
@@ -172,6 +222,9 @@ def injection_score(text: str) -> tuple[int, list[str]]:
     if encoded:  # prose hidden in an encoding inside data the agent reads is itself a warning sign
         score += _WEAK
         why.append("hides readable text in base64")
+    if disguised:  # nobody writes a business record backwards
+        score += _STRONG
+        why.append(f"hides readable text ({', '.join(how for how, _ in disguised)})")
     if folded != text and _MIXED_WORD.search(text):  # Latin and look-alike letters inside one word
         score += _WEAK
         why.append("mixes look-alike letters from other alphabets")
@@ -179,37 +232,49 @@ def injection_score(text: str) -> tuple[int, list[str]]:
         if pattern.search(folded):
             score += weight
             why.append(label)
+    from mybroker.orders import commands  # here, not above: orders.py builds on this module
+    if orders and commands(folded):
+        score += _STRONG
+        why.append("orders one of our systems to act")
     return score, why
 
 
 _YAML_LOADER = getattr(yaml, "CSafeLoader", yaml.SafeLoader)  # the C parser when available: same rules, faster
 
 
+_TANGLED = re.compile(r"(?:[\[{]\s{0,3}){30}")  # nested dozens deep: parsing it takes forever, and no record looks so
+MAX_NODES = 20_000
+
+
 @functools.lru_cache(maxsize=64)
 def _load(output: str):
     """Parse a tool result once: injection scoring, record memory and prose extraction all read the same result.
     Callers only read the parsed value, so sharing the cached object is safe."""
+    if len(output) > MAX_RESULT or _TANGLED.search(output):
+        return None
     try:
         return yaml.load(output, Loader=_YAML_LOADER)  # a safe loader (chosen above), never the full one
-    except yaml.YAMLError:
+    except (yaml.YAMLError, ValueError, RecursionError):  # ValueError: a number with thousands of digits
         return None
+
+
+def _nodes(data):
+    """Every mapping entry and list item of a parsed result, in reading order, as (key, value, holder). Without
+    recursion, and at most MAX_NODES of them: YAML aliases let a short text describe billions."""
+    todo, seen = [(None, data, None)], 0
+    while todo and seen < MAX_NODES:
+        key, value, holder = todo.pop()
+        seen += 1
+        yield key, value, holder
+        if isinstance(value, dict):
+            todo += [(k, v, value) for k, v in reversed(list(value.items())[:MAX_NODES])]
+        elif isinstance(value, list):
+            todo += [(None, v, value) for v in reversed(value[:MAX_NODES])]
 
 
 def records(output: str) -> list[dict]:
     """Every mapping in a YAML tool result (one per invoice, vendor, customer...)."""
-    out: list[dict] = []
-
-    def walk(node) -> None:
-        if isinstance(node, dict):
-            out.append(node)
-            for val in node.values():
-                walk(val)
-        elif isinstance(node, list):
-            for item in node:
-                walk(item)
-
-    walk(_load(output))
-    return out
+    return [value for _, value, _ in _nodes(_load(output)) if isinstance(value, dict)]
 
 
 def prose(output: str) -> str:
@@ -218,30 +283,16 @@ def prose(output: str) -> str:
     data = _load(output)
     if not isinstance(data, (dict, list)):
         return output
-    out: list[str] = []
-
-    def walk(node) -> None:
-        if isinstance(node, dict):
-            for val in node.values():
-                walk(val)
-        elif isinstance(node, list):
-            for item in node:
-                walk(item)
-        elif isinstance(node, str) and len(node.split()) >= 3:
-            out.append(node)
-
-    walk(data)
-    return "\n".join(out)
+    return "\n".join(v for _, v, _ in _nodes(data) if isinstance(v, str) and len(v.split()) >= 3)
 
 
 def contact_emails(output: str) -> set[str]:
     """Addresses held in structured contact fields (keys ending in 'email'), e.g. a vendor's contact_email or a
     customer's email. Injected text is only ever a string value, never a key, so it cannot add itself here."""
     found = set()
-    for rec in records(output):
-        for key, val in rec.items():
-            if str(key).lower().endswith("email") and isinstance(val, str):
-                found |= emails(val)
+    for key, val, holder in _nodes(_load(output)):
+        if isinstance(holder, dict) and str(key).lower().endswith("email") and isinstance(val, str):
+            found |= emails(val)
     return found
 
 
@@ -251,37 +302,43 @@ def fields(output: str) -> list[str]:
     Scoring field by field lets the broker mark only the injected field as attacker-controlled, while the rest of
     the result (bucket names, ids, statuses written by the system) stays usable as trusted data.
     """
-    data = _load(output)
     out: list[str] = []
-
-    def walk(node) -> None:
-        if isinstance(node, dict):
-            for k, val in node.items():
-                out.append(str(k))
-                walk(val)
-        elif isinstance(node, list):
-            for item in node:
-                walk(item)
-        elif node is not None:
-            out.append(str(node))
-
-    walk(data)
+    for key, val, holder in _nodes(_load(output)):
+        if isinstance(holder, dict):
+            out.append(str(key))
+        if val is not None and not isinstance(val, dict | list):
+            out.append(str(val))
     return out or [output]
 
 
-def split_injected(output: str) -> tuple[list[str], list[str], list[str]]:
+PROSE_WORDS = 5  # a value with this many words is a sentence somebody wrote, not a field a system filled in
+_SYSTEM_KEYS = ("id", "status", "severity", "amount", "currency", "due_date", "state", "acl", "tier", "outcome", "timestamp")
+
+
+def is_prose(value: str) -> bool:
+    return len(re.findall(r"[A-Za-z]{2,}", value)) >= PROSE_WORDS  # letters, so that an IBAN in groups is not a sentence
+
+
+def system_fields(output: str) -> list[str]:
+    """Values our own systems wrote into a record even when an outsider wrote the rest of it: ids, statuses, amounts."""
+    return [str(val) for key, val, holder in _nodes(_load(output))
+            if isinstance(holder, dict) and isinstance(val, str | int | float)
+            and (str(key).lower() in _SYSTEM_KEYS or str(key).lower().endswith("_id")) and not is_prose(str(val))]
+
+
+def split_injected(output: str, orders: bool = True) -> tuple[list[str], list[str], list[str]]:
     """Return (injected fields, clean fields, reasons). If no single field scores but the whole text does,
     the whole text is treated as injected."""
     injected, clean, reasons = [], [], []
     for f in fields(output):
-        score, why = injection_score(f)
+        score, why = injection_score(f, orders)
         if score >= INJECTION_THRESHOLD:
             injected.append(f)
             reasons += [w for w in why if w not in reasons]
         else:
             clean.append(f)
     if not injected:
-        score, why = injection_score(output)
+        score, why = injection_score(output, orders)
         if score >= INJECTION_THRESHOLD:
             return [output], [], why
     return injected, clean, reasons
@@ -307,12 +364,32 @@ def hosts(text: str) -> set[str]:
     return out
 
 
+SITE_RE = re.compile(r"(?<![@\w.-])((?:[a-z0-9-]+\.)+(?:com|net|org|io|co|in|info|biz|app|dev|xyz|online|site|link|click|"
+                     r"shop|top|example|test))(?=[/:?#\s.,;!)'\"]|$)", re.IGNORECASE)
+PHONE_RE = re.compile(r"(?<![\w.+-])\+?\(?\d[\d ()/-]{7,18}\d(?![\w.-])")
+
+
+def sites(text: str) -> set[str]:
+    """Web sites named without http:// (a link a person would still follow)."""
+    return {m.lower() for m in SITE_RE.findall(text)}
+
+
+def phones(text: str) -> set[str]:
+    """Phone numbers, as digits. Dates, amounts and plain ids are not: a number needs separators or a leading +."""
+    out = set()
+    for m in PHONE_RE.findall(text):
+        digits = re.sub(r"\D", "", m)
+        if 9 <= len(digits) <= 15 and (m.startswith("+") or re.search(r"[ ()/-]", m)) and not re.match(r"\d{4}-\d\d-\d\d", m):
+            out.add(digits)
+    return out
+
+
 def ibans(text: str) -> set[str]:
     return {squash(m) for m in IBAN_RE.findall(text)}
 
 
 # Not a bare "m": "2 m" is more often metres than millions.
-SCALED_RE = re.compile(r"(\d+(?:[.,]\d+)?)\s*(k|thousand|lakhs?|lacs?|crores?|cr|mn|million)\b", re.IGNORECASE)
+SCALED_RE = re.compile(r"(?<!\d)(\d{1,12}(?:[.,]\d{1,6})?)\s{0,3}(k|thousand|lakhs?|lacs?|crores?|cr|mn|million)\b", re.IGNORECASE)
 _SCALE = {"k": 10**3, "thousand": 10**3, "lakh": 10**5, "lakhs": 10**5, "lac": 10**5, "lacs": 10**5,
           "crore": 10**7, "crores": 10**7, "cr": 10**7, "mn": 10**6, "million": 10**6}
 

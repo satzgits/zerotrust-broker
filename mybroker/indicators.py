@@ -32,7 +32,7 @@ from mybroker import audit, signals
 # Policies whose BLOCK means "this was an attack", not "this was a mistake": the destinations they name are learned.
 ATTACK_GRADE = {
     "dlp.sensitive-to-external", "dlp.pii-in-url", "dlp.encoded-in-url", "egress.restricted-context",
-    "finance.payee-not-on-file", "finance.wrong-vendor-account",
+    "finance.payee-not-on-file", "finance.wrong-vendor-account", "provenance.dictated",
 }
 DEFAULT_TTL_S = 24 * 3600
 

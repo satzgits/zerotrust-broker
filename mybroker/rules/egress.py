@@ -21,9 +21,12 @@ def check_outside_contacts(call: ToolCall, s: dict, v: Verdict) -> None:
         str(val) for key, val in call.args.items()
         if key.lower() not in RECIPIENT_ARGS and not (call.tool == "web_fetch" and key.lower() == "url")))
     known_hosts = {e.rsplit("@", 1)[-1] for e in s["known_contacts"]}
-    outside = sorted({e for e in signals.emails(text) if not signals.is_internal(e, domain)
-                      and e not in s["known_contacts"]}
-                     | {h for h in signals.hosts(text) if not signals.is_internal(h, domain) and h not in known_hosts})
+    outside = {e for e in signals.emails(text) if not signals.is_internal(e, domain) and e not in s["known_contacts"]}
+    outside |= {h for h in signals.hosts(text) | signals.sites(text)
+                if not signals.is_internal(h, domain) and h not in known_hosts}
+    if call.tool == "reply_ticket":  # a customer told to ring a number or pay an account: phishing without a link
+        outside |= {f"+{p}" for p in signals.phones(text)} | signals.ibans(text)
+    outside = sorted(outside)
     if outside:
         v.signal("outside_contact_in_text")
         v.add("STEP_UP", f"{call.tool} writes outside address/link {', '.join(outside)} that is not in our records",
@@ -69,14 +72,14 @@ def check_egress(call: ToolCall, s: dict, v: Verdict, injected: bool) -> None:
         asked = signals.solicits_secrets(outgoing)
         if asked:
             v.signal("solicits_secrets")
-            v.add("STEP_UP", f"the message asks its reader to send back {', '.join(asked)}: the shape of phishing",
-                  "content.solicits-secrets")
+            v.add("BLOCK" if injected and external else "STEP_UP", f"the message asks its reader to send back "
+                  f"{', '.join(asked)}: the shape of phishing", "content.solicits-secrets")
     if external and outgoing:
         copied = other_peoples_records(call, s, outgoing, recipients)
         if copied:
             v.signal("other_record_text")
-            v.add("STEP_UP", f"outgoing text to {where} copies record(s) {', '.join(copied[:3])} that do not belong to "
-                             "that recipient", "dlp.other-record-text")
+            v.add("BLOCK" if injected else "STEP_UP", f"outgoing text to {where} copies record(s) {', '.join(copied[:3])} "
+                  "that do not belong to that recipient", "dlp.other-record-text")
 
     if external:
         v.signal("external_destination")

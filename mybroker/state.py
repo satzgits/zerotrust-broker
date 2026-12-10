@@ -23,6 +23,9 @@ def state(call: ToolCall) -> dict:
             "trusted_text": [],               # text from internal, unflagged sources
             "untrusted_text": [],             # text from external or injection-flagged sources
             "flagged_text": [],               # text that looked like an injection
+            "orders": [],                     # what that text orders (lowercase), without what it quotes from the user
+            "internal_prose": [],             # sentences in our own records: not outsiders' text, but not authority either
+            "established": set(),             # what the agent used or looked up before any such text named it
             "vendor_accounts": set(),         # bank accounts seen in vendor master data
             "vendors": {},                    # vendor id -> bank account on file (squashed)
             "invoices": {},                   # invoice id -> {vendor_id, amount, status} as read this run

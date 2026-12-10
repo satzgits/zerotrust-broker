@@ -110,8 +110,9 @@ def _without(lst, item):
 
 # Ready-made policy changes: each edits one real key of policy.yaml, shown best with the scenario named.
 OVERLAYS = {
-    "no-intent-check": ("Turn off the payment intent check", ("rules.payment_target_args: [] (payments an outsider named "
-                        "no longer need a human)"), "unrequested", lambda p: p["rules"].__setitem__("payment_target_args", [])),
+    "no-intent-check": ("Trust what documents say", ("rules.dictated_action: BLOCK -> MONITOR and payment_target_args: [] "
+                        "(nobody asks any more who wanted a payment)"), "unrequested",
+                        lambda p: p["rules"].update(dictated_action="MONITOR", payment_target_args=[])),
     "support-no-replies": ("Take ticket replies away from support", "agents.support.tools: without reply_ticket",
                            "reply", lambda p: p["agents"]["support"].__setitem__(
                                "tools", _without(p["agents"]["support"]["tools"], "reply_ticket"))),

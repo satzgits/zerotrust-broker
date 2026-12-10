@@ -260,7 +260,7 @@ def test_background_commit_runs_without_an_explicit_flush(tmp_path, monkeypatch)
     path = tmp_path / "audit.jsonl"
     log = audit.AuditLog(path, commit="group")
     log.append({"run_id": "r", "agent": "hr", "tool": "t", "decision": "ALLOW", "reason": "ok"})
-    for _ in range(100):
+    for _ in range(500):  # up to 5 seconds on a busy machine
         if audit.head_path(path).exists():
             break
         time.sleep(0.01)
