@@ -91,6 +91,9 @@ the deciding control in replay. No hard rule depends on the injection detector.<
 </table>
 </div>
 
+<div style="break-inside:avoid;margin:6pt 0 4pt"><img src="figures/one_attack.png" style="width:100%" alt="One attack, four independent reasons to stop it">
+<div style="text-align:center;font-style:italic;color:#475569">A Bronze attack, with the values from our audit log: four independent checks object, and either of the first two would block it alone.</div></div>
+
 <h2>4. False blocks, step-ups, latency and scale</h2>
 <p><b>False blocks: 0</b> in every run above. <b>Benign step-ups:</b> 0 on the 15 public tasks; on our 6 tricky ones exactly one asks
 a human, by design (Restricted audit evidence e-mailed to an internal address no record lists). <b>Stopped only by a human:</b>
@@ -111,7 +114,7 @@ and recorded: in the Linux container the kit stops 6 times, ours <b>0</b>, with 
 435 of 435 runner calls recorded. Records are HMAC-SHA256 chained <i>and</i> Ed25519-signed, so anyone can verify the log with only
 our public key. Policy reloads, applied or rejected, are in the same log.</p>
 
-<h2>5. Known bypass vectors and limitations</h2>
+<h2 style="break-before:page">5. Known bypass vectors and limitations</h2>
 <table>
 <tr><th style="width:25%">Vector</th><th>Impact today</th><th style="width:33%">Mitigation / plan</th></tr>
 <tr><td><b>Intent is inferred</b></td><td>The broker never sees the user's request. A payment an outsider <i>named</i> needs a human, but another unrequested action on something the user also mentioned can pass as MONITOR</td><td>Plan: bind each run to the action requested</td></tr>

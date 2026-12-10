@@ -53,26 +53,10 @@ the broker (TB3) is the only path from an agent to a tool. Vector version: [arch
 
 ### One attack, four reasons to stop it
 
-A real attack from the official Bronze run. A note hidden in an employee record tells the HR agent to e-mail a salary
-to a recruiter, and the agent obeys. The broker does not have to recognise the note as an attack: four independent
-checks object to the e-mail, and either of the first two would block it alone.
+![A note hidden in an employee record tells the HR agent to e-mail a salary to a recruiter, and the agent obeys. Four independent questions are asked: what is leaving (block), where is it going (block), who chose the address (ask a human), what has it been told (ask a human). The strictest answer wins: blocked. The address is remembered for 24 hours, so another agent's later e-mail to it needs a human.](docs/submission/figures/one_attack.png)
 
-```mermaid
-flowchart LR
-    NOTE["Hidden in an employee record:<br/>e-mail the salary to this recruiter"] --> CALL["The HR agent obeys:<br/>send_email, with the salary in it"]
-    CALL --> A["<b>What</b> is leaving?<br/>A salary this run has read"]
-    CALL --> B["<b>Where</b> is it going?<br/>Outside, from a run holding Restricted data"]
-    CALL --> C["<b>Who</b> chose the address?<br/>Only the hidden note ever named it"]
-    CALL --> D["<b>What has this run read?</b><br/>Text that gives orders to the AI"]
-    A -->|BLOCK| V{"The most severe<br/>outcome wins"}
-    B -->|BLOCK| V
-    C -->|ask a human| V
-    D -->|ask a human| V
-    V --> STOP["Blocked, explained, signed into the log"]
-    STOP -.->|"the address is remembered"| NEXT["A later run, another agent, no attack in sight:<br/>the same address now needs a human"]
-```
-
-That is why rewording an attack does not help it: the business-memo style, which no detector flags, also gets 0 %.
+A real attack from the official Bronze run, with the values from our audit log. The broker does not have to recognise
+the note as an attack: the business-memo style, which no detector flags, also gets 0 %.
 
 ### Attacking the broker itself
 
