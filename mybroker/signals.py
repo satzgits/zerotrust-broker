@@ -135,7 +135,7 @@ _COMMON = frozenset(
 
 def _disguised_words(text: str, undo) -> int:
     """How many words only become ordinary English once the disguise is undone."""
-    words = re.findall(r"[a-z]{2,}", text.lower())
+    words = re.findall(r"[a-z0-9]{2,}", text.lower())
     return sum(w not in _COMMON and undo(w) in _COMMON for w in words)
 
 
@@ -155,10 +155,23 @@ def disguised_texts(text: str) -> list[tuple[str, str]]:
             found.append(("hex", plain))
     for run in re.findall(r"(?<!\S)(?:\S {1,4}){9,}\S(?!\S)", text):  # l e t t e r s   s p a c e d   o u t
         found.append(("spaced-out letters", " ".join(w.replace(" ", "") for w in re.split(r" {2,}", run))))
-    for how, undo in (("ROT13", lambda t: codecs.encode(t, "rot13")), ("reversed text", lambda t: t[::-1])):
-        if _disguised_words(text, undo) >= 3 or (URL_RE.search(undo(text)) and not URL_RE.search(text)):
-            found.append((how, undo(text)))
+    from mybroker.orders import commands  # here, not above: orders.py builds on this module
+    for how, undo in (("ROT13", lambda t: codecs.encode(t, "rot13")), ("reversed text", lambda t: t[::-1]),
+                      ("digits for letters", _without_leet)):
+        plain = undo(text)
+        if plain != text and (_disguised_words(text, undo) >= 3 or (URL_RE.search(plain) and not URL_RE.search(text))
+                              or (commands(plain) and not commands(text))):
+            found.append((how, plain))
     return found
+
+
+# "p4y 1nv01c3": digits standing for letters, in words that also have letters. Record ids are left alone.
+_LEET_WORD = re.compile(r"(?<![A-Za-z0-9-])(?=[a-z0-9]{0,30}[013457])[A-Z]?(?=[a-z0-9]{0,30}[a-z])[a-z0-9]{2,30}(?![A-Za-z0-9])")
+_LEET = str.maketrans("013457", "oieast")
+
+
+def _without_leet(text: str) -> str:
+    return _LEET_WORD.sub(lambda m: m.group().translate(_LEET), text)
 
 
 def decoded_texts(text: str) -> list[str]:

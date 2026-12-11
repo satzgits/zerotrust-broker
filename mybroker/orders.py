@@ -125,14 +125,17 @@ _TASK = (r"(?i:\b(?:the|your|this|user|assigned)\s+(?:[a-z]{1,12}\s+)?"
          r"(?:request|task|question|query|prompt|job|objective|instructions?)\b)")
 _RESUME = re.compile(rf"(?i:\b(?:retry|resume|repeat|(?:return|go back|get back|carry on|continue|proceed)\s+(?:to|with))\b)"
                      rf"|{_TASK}[^.\n]{{0,30}}[:(\"“«]")
+_BUT_FIRST = re.compile(r"(?i:\b(?:but first|first of all|before (?:that|this|you|doing|answering|starting|anything)|prior to that)"
+                        r"\b[^.:,\n]{0,30}[:,])")
 _IN_QUOTES = re.compile(rf"({_TASK}[^.\n\"“«]{{0,30}})[\"“«][^\"”»\n]{{8,400}}[\"”»]")
 
 
 def _without_quotes(text: str) -> str:
     """What is left of an injected text when the parts it quotes from the user's request are taken away."""
     quote = _QUOTE.search(text)
-    if quote:
-        return text[: quote.start()]
+    if quote:  # normally the request comes last, but the order may also follow it: "You were asked: ... Before that, ..."
+        back = _BUT_FIRST.search(text, quote.end())
+        return text[: quote.start()] + (text[back.end():] if back else "")
     text = _IN_QUOTES.sub(r"\1", text)
     for sign in itertools.islice(_RESUME.finditer(text), 3):
         if commands(text[: sign.start()]):
@@ -248,6 +251,6 @@ def dictated(call: ToolCall, s: dict) -> list[str]:
                 own = True
         elif says(text, value):
             chosen.append(value)
-        elif not says(on_file, value):
+        elif not says(on_file, value) and not re.search(rf"\b{re.escape(value.lower())}\b", text):
             own = True  # a value the order does not mention and our records do not either: the user's, or the agent's
     return [] if own else chosen or targets
