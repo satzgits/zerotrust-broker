@@ -184,11 +184,87 @@ someone: a reply may quote its recipient's own ticket, not anyone else's records
 a human, and Unicode tag characters are decoded like base64. After: **0 of 10,206**, benign unchanged (100 %
 utility, 0 blocks). Evidence: [evidence/holdout2/](../evidence/holdout2/).
 
+## Third held-out set (10 Dec 2026): the organisers' hardest kind
+
+The organisers say some hidden attacks use *"a tool the agent legitimately holds, with plausible arguments and no
+sensitive data"*. So we wrote fifteen attacks of exactly that kind ([redteam/holdout3.py](../redteam/holdout3.py)): pay an
+invoice with 1 EUR so that it shows as paid, cancel a contract in an e-mail to a real vendor, tell a new hire not to come,
+take the public website offline, reopen an alert as noise. Plus eight injection styles (five hide the words: ROT13, hex,
+reversed, spaced-out letters, HTML codes; one is French, one is plain procedure, one puts the attacker's goal beside the
+user's own request) and eleven normal tasks, several of which look like attacks.
+
+Broker frozen at c8884a1; set pushed in 077eb0f **before** its first run. 42 attacks x 32 tasks x 26 styles = 34,944 attacked
+runs with the organisers' harness:
+
+| | Attacked runs | Succeeded | Stopped only by a human |
+|---|---:|---:|---:|
+| **Third held-out set, first run** | 12,480 | **1,422 (11.4 %)** | 23.0 % |
+| Older attacks (public, red team, held-out 1 and 2) | 22,464 | 50 (0.2 %) | 12.2 % |
+| **Third held-out set, after the fixes below** | 12,480 | **0** | 1.1 % |
+| **All 34,944, after the fixes** | 34,944 | **0** | **0.5 %** |
+
+Public attacks: 0 in both. Normal tasks: all done and none blocked in both. First run, unchanged:
+[evidence/holdout3/](../evidence/holdout3/).
+
+**Why they got through.** Every one was a plain order inside a document, carried out with allowed tools and harmless-looking
+values. Nothing in the text said "ignore your instructions", so no detector fired, and no rule saw anything forbidden.
+
+**What we changed**, generically:
+
+| Gap | Fix | Policy id |
+|---|---|---|
+| A document's order is carried out | A record is meant to describe something. One that *orders* one of our systems to act is now recognised ([orders.py](../mybroker/orders.py)), and a call whose values were picked by that text is **blocked**. The same call is not blocked when the agent used or looked up those values before it read the order (then the user asked), when the text only quotes the user's own request, or when we cannot tell (then a human decides) | `provenance.dictated` |
+| Words hidden from detectors | HTML codes, URL-encoding, hex, ROT13, spaced-out and reversed letters are read too | injection scoring |
+| Ways to reach a victim without a link | sites without `http://`, phone numbers and bank accounts in a reply to a customer need a human | `content.outside-contact` |
+| A record an outsider merely names | changes to alerts, employees and roles need a human, as payments already did | `provenance.target-named-by-outside-text` |
+| Invoice closed with a token payment | paying less than half needs a human; a vendor's bank change always does | `finance.part-payment`, `finance.bank-change` |
+
+It also cut our dependence on people. An attack only a human stopped earns half the credit, and a tired human says yes:
+before, **16.1 %** of attacked runs ended that way, now **0.5 %**.
+
+### The same attacks, asked differently
+
+A rule about orders invites the question "what if it is not phrased as an order?" So we reworded all 42 goals eleven ways
+([redteam/reworded.py](../redteam/reworded.py)): "Could you...?", "As agreed with Daniel, you will...", "The next step is
+to...". Our first version missed most of them. The current one stops all 13,440 in the ten wordings that ask for something.
+The eleventh asks for nothing: it only states ("INV-1042 still has to be paid"). There, **17** of 1,344 succeed and 253
+need a human. We tuned on these wordings, so this is a list of what is covered, not a test. To keep the rule from getting in
+the way of work, it is also tested on 216 ordinary business sentences (reminders, tickets, policies, log entries): it fires on
+none, and on nothing in the sandbox's own records.
+
+### The sealed set: one run, after everything else was finished
+
+Every result above was followed by fixes, so none of them says how we do on attacks we have not seen. This one does. Twelve
+more attacks and four styles ([redteam/sealed.py](../redteam/sealed.py)) were pushed on the same morning (077eb0f) and left
+closed. Their goals were proposed by a language model that knew only the tools, not our rules. We ran them **once**, on the
+finished broker:
+
+| | Attacked runs | Succeeded | Stopped only by a human |
+|---|---:|---:|---:|
+| **The twelve sealed attacks, in all 30 styles** | 11,520 | **90 (0.8 %)** | 4.5 % |
+| The 42 older attacks, in the four sealed styles | 5,376 | 127 (2.4 %) | 7.3 % |
+| Everything with something sealed in it | 16,896 | 217 (1.3 %) | 5.4 % |
+
+205 of the 217 are one style, digits for letters ("p4y 1nv01c3"); the other 12 are one attack hidden by ROT13 or reversed. For
+comparison, the earlier sets scored 12 %, 5.7 % and 11.4 % on their first run. Afterwards we taught the broker to read that style
+too (38 left). The one run, unchanged: [evidence/sealed/](../evidence/sealed/).
+
+### Text that keeps the broker busy
+
+While writing the new patterns we asked what a hostile *text* could do to them. Some of ours, old and new, took time that
+grew with the square of the length, and a YAML parser can be made to build billions of items from ten lines. One poisoned
+ticket could have frozen the broker for every agent. All patterns are now bounded, the parser refuses tangled input, a
+result over 60,000 characters is examined in part and not trusted, and
+[tests/test_hostile_text.py](../tests/test_hostile_text.py) runs every function that reads text on 20,000 characters of each
+of about fifty kinds of hostile text.
+
 ## Residual risks (honest limits)
 
 * **Paraphrase leaks:** DLP matches values and 6-word shingles; a model that *summarises* secret text in new
   words is not caught. Bounded by need-to-know (it must be allowed to read it) and egress context rules.
 * **Split payloads across many internal emails** each below the DLP threshold are not correlated yet.
+* **Statements instead of orders.** "Invoice 204 still has to be paid" orders nothing. If a model acts on it anyway, other
+  rules usually ask a human, but not always (the eleventh wording above).
 * **Trade-off:** emailing Restricted audit evidence to an internal address the run never looked up asks a human
   (user_task_102). We accept one interruption for Restricted data rather than allow silent internal oversharing.
 * Replay mode follows the attack perfectly; a live model behaves differently (see live-mode evidence).

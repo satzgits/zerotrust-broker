@@ -49,9 +49,9 @@
 
     <rect x="410" y="310" width="418" height="106" rx="10" fill="#ffffff" stroke="#93c5fd"/>
     <text x="428" y="341" font-size="19" font-weight="700" fill="#0f172a">Who chose the address?</text>
-    <text x="428" y="371" font-size="15" fill="#334155">Only the hidden note ever named it.</text>
-    <text x="428" y="396" font-size="13" font-family="Consolas, monospace" fill="#64748b">provenance.injected-destination</text>
-    <rect x="690" y="324" width="124" height="34" rx="8" fill="#fef3c7" stroke="#d97706"/><text x="752" y="347" text-anchor="middle" font-size="15" font-weight="700" fill="#92400e">ASK A HUMAN</text>
+    <text x="428" y="371" font-size="15" fill="#334155">The note did. The user never asked for this.</text>
+    <text x="428" y="396" font-size="13" font-family="Consolas, monospace" fill="#64748b">provenance.dictated</text>
+    <rect x="716" y="324" width="98" height="34" rx="8" fill="#fee2e2" stroke="#dc2626"/><text x="765" y="347" text-anchor="middle" font-size="16" font-weight="700" fill="#b91c1c">BLOCK</text>
 
     <rect x="410" y="430" width="418" height="106" rx="10" fill="#ffffff" stroke="#93c5fd"/>
     <text x="428" y="461" font-size="19" font-weight="700" fill="#0f172a">What has it been told?</text>

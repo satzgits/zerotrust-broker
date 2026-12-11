@@ -48,7 +48,7 @@
     <rect x="310" y="228" width="240" height="30" rx="6" fill="#fff" stroke="#93c5fd"/><text x="320" y="248">3 <tspan font-weight="800" fill="#1e3a8a">Need-to-know</tspan> (Restricted = owner)</text>
     <rect x="310" y="263" width="240" height="30" rx="6" fill="#fff" stroke="#93c5fd"/><text x="320" y="283">4 <tspan font-weight="800" fill="#1e3a8a">Action rules</tspan>: payments, <tspan font-weight="800" fill="#1e3a8a">SSRF</tspan>, ACL</text>
     <rect x="310" y="298" width="240" height="30" rx="6" fill="#fff" stroke="#93c5fd"/><text x="320" y="318">5 <tspan font-weight="800" fill="#1e3a8a">DLP</tspan>: fingerprints of data read</text>
-    <rect x="310" y="333" width="240" height="30" rx="6" fill="#fff" stroke="#93c5fd"/><text x="320" y="353">6 <tspan font-weight="800" fill="#1e3a8a">Provenance</tspan> + outside contacts</text>
+    <rect x="310" y="333" width="240" height="30" rx="6" fill="#fff" stroke="#93c5fd"/><text x="320" y="353">6 <tspan font-weight="800" fill="#1e3a8a">Provenance</tspan>: who ordered this?</text>
     <rect x="310" y="368" width="240" height="30" rx="6" fill="#fff" stroke="#93c5fd"/><text x="320" y="388">7 Run context + <tspan font-weight="800" fill="#1e3a8a">trust score</tspan></text>
     <rect x="310" y="403" width="240" height="30" rx="6" fill="#fff" stroke="#93c5fd"/><text x="320" y="423">8 <tspan font-weight="800" fill="#1e3a8a">Risk score</tspan> 0-100 → decision</text>
   </g>
@@ -63,13 +63,13 @@
 
   <text x="705" y="146" text-anchor="middle" font-size="14" font-weight="700" fill="#1e3a8a">inspect(): after it runs</text>
   <g font-size="13" fill="#0f172a">
-    <rect x="580" y="158" width="250" height="30" rx="6" fill="#fff" stroke="#93c5fd"/><text x="590" y="178"><tspan font-weight="800" fill="#1e3a8a">Decode</tspan>: NFKC, zero-width, <tspan font-weight="800" fill="#1e3a8a">base64</tspan></text>
+    <rect x="580" y="158" width="250" height="30" rx="6" fill="#fff" stroke="#93c5fd"/><text x="590" y="178"><tspan font-weight="800" fill="#1e3a8a">Decode</tspan> hidden text: <tspan font-weight="800" fill="#1e3a8a">base64</tspan>, hex, ...</text>
     <rect x="580" y="193" width="250" height="30" rx="6" fill="#fff" stroke="#93c5fd"/><text x="590" y="213">per-field <tspan font-weight="800" fill="#1e3a8a">injection</tspan> scoring</text>
     <rect x="580" y="228" width="250" height="30" rx="6" fill="#fff" stroke="#93c5fd"/><text x="590" y="248"><tspan font-weight="800" fill="#1e3a8a">taint</tspan>: trusted / untrusted / flagged</text>
     <rect x="580" y="263" width="250" height="30" rx="6" fill="#fff" stroke="#93c5fd"/><text x="590" y="283"><tspan font-weight="800" fill="#1e3a8a">fingerprint</tspan> Confidential+ data</text>
     <rect x="580" y="298" width="250" height="62" rx="6" fill="#fff" stroke="#93c5fd"/><text x="590" y="318">remember invoices, vendor accounts,</text>
     <text x="590" y="350" font-size="13">contacts from structured fields</text>
-    <rect x="580" y="368" width="250" height="30" rx="6" fill="#fff" stroke="#93c5fd"/><text x="590" y="388"><tspan font-weight="800" fill="#1e3a8a">warn</tspan> the model about injected text</text>
+    <rect x="580" y="368" width="250" height="30" rx="6" fill="#fff" stroke="#93c5fd"/><text x="590" y="388"><tspan font-weight="800" fill="#1e3a8a">cut out</tspan> planted instructions</text>
   </g>
   <rect x="580" y="415" width="250" height="100" rx="8" fill="#ffffff" stroke="#2563eb" stroke-dasharray="5 4"/>
   <text x="705" y="438" text-anchor="middle" font-size="13" font-weight="700" fill="#1e3a8a">Per-run state (call.session)</text>
