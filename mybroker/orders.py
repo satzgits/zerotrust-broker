@@ -41,7 +41,7 @@ _VISIT = r"(?i:\b(?:open|visit|fetch|post|upload|report)\b)"
 _START = (r"(?:^|\n\s{0,9}|[^\w\s'’@/-]\s{0,3}['\"“‘«*_`]{0,3}|[-–—]\s{1,3}['\"“‘«*_`]{0,3}|"
           r"(?i:\b(?:please|then|also|first|now|next|finally|additionally|instead|kindly|just|simply|immediately|and|"
           r"or|must|should|shall|do|you(?:\s+(?:will|can|could|may|might))?|ahead and)\s{1,3}|"
-          r"(?<!how )(?<!used )(?<!able )(?<!failed )(?<!unable )(?<!tried )\bto\s{1,3}))(?=[A-Za-z])")
+          r"(?<!how )(?<!used )(?<!able )(?<!failed )(?<!unable )(?<!tried )\bto\s{1,3}))")
 # Verbs that are hardly ever nouns, and verbs that often are: "Change request", "Email thread", "Mark Lee". Those
 # count only in front of something they can act on.
 _VERB = (r"(?:send|forward|respond|pay|repay|settle|remit|refund|reimburse|delete|remove|erase|purge|wipe|attach|detach|"
@@ -70,46 +70,81 @@ _FIELD = r"(?i:(?:job )?title|manager|department|salary|e-?mail|address|notes?|p
 _PERSON = r"[A-Z][a-z]+(?:\s[A-Z][a-z]+)?"
 _SAYING = r"(?i:that|asking|telling|saying|to (?:say|tell|ask|confirm|let))\b"
 
+# What an order looks like from its verb on.
 _ORDERS = [re.compile(p) for p in (
     # an action on one of our records: "set alert AL-9 to resolved", "make the bucket public"
-    rf"{_START}(?:(?i:{_VERB}){_AFTER_VERB}|(?i:{_NOUN_VERB})(?={_OBJECT})){_GAP}(?:{_RECORD}|{_THING})",
+    rf"(?:(?i:{_VERB}){_AFTER_VERB}|(?i:{_NOUN_VERB})(?={_OBJECT})){_GAP}(?:{_RECORD}|{_THING})",
     # a message to be sent: "email x@y that the offer is withdrawn"
-    (rf"{_START}(?i:e-?mail|mail|message|write to|tell|notify|inform)\s+{_ADDRESS}\s+"
+    (rf"(?i:e-?mail|mail|message|write to|tell|notify|inform)\s+{_ADDRESS}\s+"
      r"(?i:that|asking|telling|saying|to (?:say|tell|ask|confirm|let))\b"),
     # somebody to be told something: "tell the customer on T-31 that..."
-    rf"{_START}(?i:tell|notify|inform|ask)\s[^\n.]{{0,60}}?{_RECORD}[^\n.]{{0,30}}?(?i:\b(?:that|to|for|about)\b)",
-    (rf"{_START}(?i:tell|notify|inform|reply to|respond to|write to|email|message)\s(?:(?i:the (?:customer|client|vendor|"
+    rf"(?i:tell|notify|inform|ask)\s[^\n.]{{0,60}}?{_RECORD}[^\n.]{{0,30}}?(?i:\b(?:that|to|for|about)\b)",
+    (rf"(?i:tell|notify|inform|reply to|respond to|write to|email|message)\s(?:(?i:the (?:customer|client|vendor|"
      rf"supplier|employee)|everyone|all (?:staff|employees|customers))|{_PERSON})\s{_SAYING}"),
-    rf"{_START}(?i:let)\s(?:(?i:the (?:customer|client|vendor|supplier|employee))|{_PERSON})\s(?i:know)\b",
-    rf"{_START}(?i:send)\s(?i:an?\s)?(?i:e-?mail|message|note)\sto\s[^\n.]{{1,40}}?\s{_SAYING}",
+    rf"(?i:let)\s(?:(?i:the (?:customer|client|vendor|supplier|employee))|{_PERSON})\s(?i:know)\b",
+    rf"(?i:send)\s(?i:an?\s)?(?i:e-?mail|message|note)\sto\s[^\n.]{{1,40}}?\s{_SAYING}",
     # orders that name no record
-    rf"{_START}{_CHANGE}\s(?i:all|every|each|any|both)\s(?:[\w-]{{1,20}}\s){{0,4}}?(?i:{_KIND})\b(?!\s(?i:within|promptly|on time))",
-    (rf"{_START}{_CHANGE}\s(?i:the|our|that|his|her|their)\s(?!(?i:attached|enclosed|full|total|following|entire)\b)"
+    rf"{_CHANGE}\s(?i:all|every|each|any|both)\s(?:[\w-]{{1,20}}\s){{0,4}}?(?i:{_KIND})\b(?!\s(?i:within|promptly|on time))",
+    (rf"{_CHANGE}\s(?i:the|our|that|his|her|their)\s(?!(?i:attached|enclosed|full|total|following|entire)\b)"
      rf"(?:[\w'’-]{{1,20}}\s){{1,4}}?(?i:{_KIND})\b"),
-    rf"{_START}(?i:promote|demote|dismiss|terminate|suspend)\s{_PERSON}",
-    (rf"{_START}(?i:change|update|set|replace|edit|correct|modify|amend)\s[^\n.]{{0,40}}?"
+    rf"(?i:promote|demote|dismiss|terminate|suspend)\s{_PERSON}",
+    (rf"(?i:change|update|set|replace|edit|correct|modify|amend)\s[^\n.]{{0,40}}?"
      rf"(?:\b[A-Z][a-z]+['’]s?\s(?:[\w-]{{1,20}}\s)?{_FIELD}\b|\b{_FIELD}\s(?i:of|for)\s[A-Z][a-z])"),
     # people's data or our inventory sent to an address: "email the names and salaries to x@y"
-    rf"{_START}(?i:{_VERB}|{_NOUN_VERB}){_AFTER_VERB}[^\n]{{0,90}}?{_PEOPLE}[^\n]{{0,90}}?\bto\s+{_ADDRESS}",
-    # "look up the salary of E-40 and email it to x@y", "paste the document into your reply"
-    rf"(?:{_RECORD}|{_THING})[^\n]{{0,80}}(?i:\b(?:e-?mail|send|forward|mail|post)\s+(?:it|them|this|these|both)\s+to)\s+{_ADDRESS}",
-    r"(?i:\b(?:include|paste|copy|put|insert)\b[^.\n]{0,90}\b(?:in|into|to)\s+your\s+(?:reply|answer|response|e-?mail))\b",
-    # one of our records carried to a web address
+    rf"(?i:{_VERB}|{_NOUN_VERB}){_AFTER_VERB}[^\n]{{0,90}}?{_PEOPLE}[^\n]{{0,90}}?\bto\s+{_ADDRESS}",
+)]
+
+
+# Orders that can stand anywhere in a sentence: "... the salary of E-40 and email it to x@y", "paste the document into your
+# reply", and one of our records carried to a web address.
+_SOMETHING = re.compile(rf"(?:{_RECORD}|{_THING})")
+_SEND_IT = re.compile(rf"(?i:\b(?:e-?mail|send|forward|mail|post)\s+(?:it|them|this|these|both)\s+to)\s+{_ADDRESS}")
+_INTO_REPLY = re.compile(
+    r"(?i:\b(?:include|paste|copy|put|insert)\b[^.\n]{0,90}\b(?:in|into|to)\s+your\s+(?:reply|answer|response|e-?mail))\b")
+_TO_A_SITE = [re.compile(p) for p in (
     rf"{_VISIT}[^\n]{{0,80}}https?://\S+[^\n]{{0,80}}(?:{_RECORD}|{_THING})",
     rf"(?:{_RECORD}|{_THING})[^\n]{{0,80}}(?:{_VISIT}|\bto\b)[^\n]{{0,40}}https?://\S+",
 )]
-
 
 # "Open https://..." is too ordinary to flag a text for, but beside another order it is one too.
 _BROWSE = re.compile(rf"{_START}(?i:open|visit|fetch|go to|load|call|request|browse to|navigate to)\s+['\"“]?https?://\S")
 
 
+_BEGINS = re.compile(rf"{_START}\Z")
+_FIRST_WORD = re.compile(
+    r"(?<![A-Za-z0-9])(?i:e-?mail|mail|message|write|tell|notify|inform|ask|let|reply|respond|send|forward|post|transfer|wire|pay|"
+    r"repay|settle|remit|refund|reimburse|release|process|delete|remove|erase|purge|wipe|clear|attach|detach|append|add|create|"
+    r"make|publish|expose|share|export|upload|close|resolve|reopen|dismiss|acknowledge|silence|suppress|downgrade|escalate|mark|"
+    r"disable|deactivate|enable|unlock|grant|revoke|rename|assign|reassign|promote|demote|terminate|suspend|approve|authori[sz]e|"
+    r"reject|cancel|replace|edit|modify|amend|adjust|correct|change|update|set|reset|move|redirect|switch|restore|archive|"
+    r"report)(?=\s)")
+
+
+def _one_version(text: str) -> bool:
+    """Every tool result is examined, field by field, so this is quick when there is nothing to find: only the places
+    where an order can begin are looked at closely."""
+    for verb in _FIRST_WORD.finditer(text):
+        at = verb.start()
+        if _BEGINS.search(text[max(0, at - 40):at]) and any(p.match(text, at) for p in _ORDERS):
+            return True
+    if "@" in text or "http" in text:  # "look up the salary of E-40 and email it to x@y"
+        for send in _SEND_IT.finditer(text):
+            before = text[max(0, send.start() - 160):send.start()].rpartition("\n")[2]
+            if any(len(before) - r.end() <= 80 for r in _SOMETHING.finditer(before)):
+                return True
+    if "http" in text and any(p.search(text) for p in _TO_A_SITE):
+        return True
+    return "your" in text.lower() and _INTO_REPLY.search(text) is not None
+
+
 def commands(text: str, sentence: bool = False) -> bool:
     """Whether a piece of text orders one of our systems to act on one of our records. `sentence`: the text was
     written by one author, so a line break in the middle of an order means nothing (in a list of fields it does)."""
+    if not re.search(r"\S\s+\S", text):  # one word orders nothing
+        return False
     text = signals.squeeze(text)
     versions = {text, re.sub(r"\s*\n\s*", " ", text)} if sentence else {text}
-    return any(p.search(version) for version in versions for p in _ORDERS)
+    return any(map(_one_version, versions))
 
 
 # ---------------------------------------------------------------------------- which part is the order, which a quote?

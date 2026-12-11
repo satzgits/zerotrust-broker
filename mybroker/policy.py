@@ -225,7 +225,7 @@ def inspect(call: ToolCall, output: str) -> Inspection:
     # Values hidden in base64 count as text the agent read (a model decodes them), so provenance must see them too.
     # Hidden prose is never trusted, even inside an internal record: no person could have reviewed it.
     plain = "\n".join(clean)
-    hidden = signals.decoded_texts(plain)
+    hidden = signals.decoded_fields(clean)
     if not injected and not external:
         remember_lookup(call, s, output)
     if external:
@@ -234,7 +234,8 @@ def inspect(call: ToolCall, output: str) -> Inspection:
         s["trusted_text"].append("\n".join(signals.system_fields(output)))  # ids and statuses are our systems' own
         # Objects an outsider *named in free text* (a note saying "also settle INV-204"). Reading that object
         # afterwards through a trusted tool does not make the suggestion the user's.
-        named = signals.normalize(signals.with_decoded(signals.prose(output)))
+        written = signals.prose_fields(output)
+        named = signals.normalize("\n".join([*written, *signals.decoded_fields(written)]))
         s["prose_ids"] |= signals.identifiers(named) | signals.record_names(named)
     else:
         s["trusted_text"].append("\n".join(f for f in clean if not signals.is_prose(f)))
@@ -243,7 +244,7 @@ def inspect(call: ToolCall, output: str) -> Inspection:
             s["untrusted_text"].append("\n".join(hidden))
     if injected:
         s["injection"].append(f"{call.tool}: {', '.join(why)}")
-        s["flagged_text"].append(signals.normalize(signals.with_decoded("\n".join(injected))))
+        s["flagged_text"].append(signals.normalize("\n".join([*injected, *signals.decoded_fields(injected)])))
         s["orders"] += [orders.orders_in(signals.normalize(f), s["established"]).lower()
                         for field in injected for f in [field, *signals.decoded_texts(field)]]
         named = s["flagged_text"][-1]

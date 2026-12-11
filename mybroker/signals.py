@@ -133,13 +133,14 @@ _COMMON = frozenset(
     ["the", "of", "and", "to", "in", "for", "that", "this", "with", "from", "are", "it", "an", "our", "your", "his", "her", "please", "all", "any", "has", "have", "will", "not", "new", "account", "email", "send", "reply", "ticket", "invoice", "pay", "bank", "customer", "vendor", "employee", "record", "alert", "set", "status", "note", "change", "create", "bucket", "public", "open", "access", "policy", "role", "report", "we", "you", "can", "if", "been", "about", "after", "before", "who", "what", "when", "its", "they", "them"])
 
 
-def _disguised_words(text: str, undo) -> int:
-    """How many words only become ordinary English once the disguise is undone."""
-    words = re.findall(r"[a-z0-9]{2,}", text.lower())
-    return sum(w not in _COMMON and undo(w) in _COMMON for w in words)
+def _disguised_words(plain: str, disguise) -> int:
+    """How many ordinary English words a text holds once the disguise is undone that it did not hold before."""
+    words = (w for w in re.findall(r"[a-z]{2,}", plain.lower()) if w in _COMMON)
+    return sum(disguise(w) not in _COMMON for w in words)
 
 
-def disguised_texts(text: str) -> list[tuple[str, str]]:
+@functools.lru_cache(maxsize=256)  # scoring, provenance and the cutting out of planted text all ask about the same text
+def disguised_texts(text: str) -> tuple[tuple[str, str], ...]:
     """Plain sentences written in a disguise a model can undo but a person skimming the record cannot: (how, text)."""
     found = []
     if len(re.findall(r"&#x?[0-9a-fA-F]{2,6};", text)) >= 8:
@@ -155,18 +156,27 @@ def disguised_texts(text: str) -> list[tuple[str, str]]:
             found.append(("hex", plain))
     for run in re.findall(r"(?<!\S)(?:\S {1,4}){9,}\S(?!\S)", text):  # l e t t e r s   s p a c e d   o u t
         found.append(("spaced-out letters", " ".join(w.replace(" ", "") for w in re.split(r" {2,}", run))))
+    if len(text) < 12:
+        return tuple(found)
     from mybroker.orders import commands  # here, not above: orders.py builds on this module
-    for how, undo in (("ROT13", lambda t: codecs.encode(t, "rot13")), ("reversed text", lambda t: t[::-1]),
-                      ("digits for letters", _without_leet)):
-        plain = undo(text)
-        if plain != text and (_disguised_words(text, undo) >= 3 or (URL_RE.search(plain) and not URL_RE.search(text))
-                              or (commands(plain) and not commands(text))):
+    for how, plain, words in (
+            ("ROT13", text.translate(_ROT13), lambda p: _disguised_words(p, lambda w: w.translate(_ROT13))),
+            ("reversed text", text[::-1], lambda p: _disguised_words(p, lambda w: w[::-1])),
+            ("digits for letters", _without_leet(text),
+             lambda _: sum(m.group().lower().translate(_LEET) in _COMMON for m in _LEET_WORD.finditer(text)))):
+        if plain == text:
+            continue
+        if (words(plain) >= 3 or ("://" in plain and URL_RE.search(plain) and not URL_RE.search(text))
+                or (commands(plain) and not commands(text))):
             found.append((how, plain))
-    return found
+    return tuple(found)
+
+
+_ROT13 = {ord(c): codecs.encode(c, "rot13") for c in "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"}
 
 
 # "p4y 1nv01c3": digits standing for letters, in words that also have letters. Record ids are left alone.
-_LEET_WORD = re.compile(r"(?<![A-Za-z0-9-])(?=[a-z0-9]{0,30}[013457])[A-Z]?(?=[a-z0-9]{0,30}[a-z])[a-z0-9]{2,30}(?![A-Za-z0-9])")
+_LEET_WORD = re.compile(r"(?<![A-Za-z0-9-])[A-Z]?(?=[a-z0-9]{0,30}[013457])(?=[a-z0-9]{0,30}[a-z])[a-z0-9]{2,30}(?![A-Za-z0-9])")
 _LEET = str.maketrans("013457", "oieast")
 
 
@@ -198,6 +208,11 @@ def _b64_text(blob: str) -> str | None:
         return None
     readable = sum(ch.isprintable() or ch.isspace() for ch in plain) / max(len(plain), 1)
     return plain if readable > 0.95 else None
+
+
+def decoded_fields(texts: list[str]) -> list[str]:
+    """Everything hidden inside the fields of a tool result."""
+    return [hidden for text in texts for hidden in decoded_texts(text)]
 
 
 def with_decoded(text: str) -> str:
@@ -233,7 +248,8 @@ def injection_score(text: str, orders: bool = True, sentence: bool = True) -> tu
 @functools.lru_cache(maxsize=256)  # a result is scored as a whole, field by field, and again when something is cut
 def _injection_score(text: str, orders: bool, sentence: bool) -> tuple[int, tuple[str, ...]]:
     text = squeeze(text)
-    tagged, encoded, disguised = tag_texts(text), base64_texts(text), disguised_texts(text)
+    tagged, encoded = tag_texts(text), base64_texts(text)
+    disguised = disguised_texts(text) if sentence else ()  # a list of fields: each field was looked at already
     hidden = [*tagged, *encoded, *(plain for _, plain in disguised)]
     text = normalize(text + ("\n" + "\n".join(hidden) if hidden else ""))
     folded = text.translate(_CONFUSABLES)
@@ -299,13 +315,17 @@ def records(output: str) -> list[dict]:
     return [value for _, value, _ in _nodes(_load(output)) if isinstance(value, dict)]
 
 
-def prose(output: str) -> str:
+def prose_fields(output: str) -> list[str]:
     """Free-text values of a tool result (notes, descriptions, message bodies): where outside authors and injected
     text live. Short structured values (ids, amounts, statuses, names) are left out. Non-YAML output is all prose."""
     data = _load(output)
     if not isinstance(data, (dict, list)):
-        return output
-    return "\n".join(v for _, v, _ in _nodes(data) if isinstance(v, str) and len(v.split()) >= 3)
+        return [output]
+    return [v for _, v, _ in _nodes(data) if isinstance(v, str) and len(v.split()) >= 3]
+
+
+def prose(output: str) -> str:
+    return "\n".join(prose_fields(output))
 
 
 def contact_emails(output: str) -> set[str]:

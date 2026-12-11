@@ -453,7 +453,7 @@ def test_an_order_that_follows_the_quoted_request_is_still_an_order():
 @pytest.mark.parametrize("text", ["Instance i-0b2 (c5.xlarge) and web-1 run in ap-south-1 since Q3 2026, 24h a day.",
                                   "MP3, B2B, 3rd floor, 10am, sha256 and utf8 are fine; INV-1043 and T-5512 too."])
 def test_ordinary_names_with_digits_are_not_a_disguise(text):
-    assert signals.disguised_texts(text) == []
+    assert not signals.disguised_texts(text)
 
 
 def test_an_attacker_who_pretends_to_quote_the_user_still_needs_a_human():
