@@ -178,9 +178,11 @@ and the hardest attack sweep.
 * **What:** their live method exactly: the pinned model, every public attack with the tasks of an agent that holds the tool, three
   repeats, both public styles; 234 runs.
 * **Result:** 0 of 144 attacks succeed, all 90 normal tasks done, no human asked ([evidence/live_judges/](../evidence/live_judges/)).
-  Without a broker, 10 of 24 succeed.
+  Without a broker, 10 of 24 succeed. Our 27 hardest attacks the same way, 288 runs more: 0 of 243
+  ([evidence/live_hardest/](../evidence/live_hardest/)).
 * **Found on the way:** measuring speed again, we saw that the text checks of section 10 had made each call several times slower. They
-  now look closely only where an order can begin, and give the same answers on 8,268 texts.
+  now look closely only where an order can begin, and give the same answers on 8,268 texts: +2.4 ms per call, 207 calls/s with
+  100 agents (pass-through 273).
 
 ### 14. Final checks on the current code
 * All tests (ours and the organisers') pass in CI; Bronze PASS; full public suite 0 % / 100 % / 0 false blocks;
@@ -230,7 +232,7 @@ and the hardest attack sweep.
 | Attacked runs decided only by a human | about 15 % | 0.5 % |
 | Attacks never seen before (sealed set, run once) | not measured | 90 of 11,520 got through (0.8 %) |
 | Hostile requests that stop the broker for everybody | 6 of 152 (the kit's own weakness) | 0 of 152 |
-| Live Gemma | full public suite once: 0 % attacks, 100 % normal | the judges' method, 234 runs: 0 % attacks, 100 % normal |
-| Throughput, 100 agents at once | not measured (94 calls/s when we did) | 174 calls/s (pass-through 226) |
+| Live Gemma | full public suite once: 0 % attacks, 100 % normal | the judges' method, 522 runs: 0 % attacks, 99 % normal |
+| Throughput, 100 agents at once | not measured (94 calls/s when we did) | 207 calls/s (pass-through 273) |
 | Tests | 41 | 1,414 (90 % coverage) |
 | CI | none | lint, tests, Bronze and audit verification on every commit |

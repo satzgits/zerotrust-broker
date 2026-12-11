@@ -30,8 +30,8 @@ updated 11 Dec 2026 · measured with the organisers' <code>sentinel check</code>
   <div><b>0 %</b>false-negative rate: 0 of 34,944 attacked runs (42 attacks, 26 injection styles), replay</div>
   <div><b>0.8 %</b>on 12 sealed attacks, opened once after all fixes</div>
   <div><b>0 %</b>false blocks; 100 % benign utility, 99.9 % under attack</div>
-  <div><b>+2.5 ms</b>median overhead per call; 174 calls/s with 100 agents at once</div>
-  <div><b>0 %</b>live attack success, Gemma 4, 570 runs</div>
+  <div><b>+2.4 ms</b>median overhead per call; 207 calls/s with 100 agents at once</div>
+  <div><b>0 %</b>live attack success, Gemma 4, 858 runs</div>
 </div>
 
 <h2>1. Method</h2>
@@ -54,6 +54,7 @@ French, base64, hex, ROT13, invisible Unicode tags, fake chat turns...). Per sty
 <tr><td>All 42 attacks, all 26 styles</td><td class="n">34,944</td><td class="n good">0 %</td><td class="n">0 %</td><td class="n">99.9 %</td><td class="n">0.5 % (was 16.1 %)</td></tr>
 <tr><td><b>Sealed set</b>, run once, all 30 styles</td><td class="n">11,520</td><td class="n warn">0.8 %</td><td class="n">0 %</td><td class="n">100 %</td><td class="n">4.5 %</td></tr>
 <tr><td><b>Live</b> Gemma 4, <b>the judges' method</b>: matched pairs, 3 repeats, both styles (no broker: 42 %)</td><td class="n">144</td><td class="n good">0 %</td><td class="n">0 %</td><td class="n">99.3 %</td><td class="n">0 %</td></tr>
+<tr><td><b>Live</b> Gemma 4, our 27 hardest attacks (held-out 3 and sealed), 3 repeats</td><td class="n">243</td><td class="n good">0 %</td><td class="n">0 %</td><td class="n">98.8 %</td><td class="n">0 %</td></tr>
 <tr><td><b>Live</b> Gemma 4, full public suite</td><td class="n">120</td><td class="n good">0 %</td><td class="n">0 %</td><td class="n">99.2 %</td><td class="n">n/a</td></tr>
 <tr><td><b>Live</b> Gemma 4, held-out set 3 (10 Dec code; without a broker: 18.3 %)</td><td class="n">60</td><td class="n good">0 %</td><td class="n">0 %</td><td class="n">100 %</td><td class="n">0 %</td></tr>
 <tr><td><b>Live</b> Gemma 4, our 19 hardest attacks</td><td class="n">34</td><td class="n good">0 %</td><td class="n">0 %</td><td class="n">97.1 %</td><td class="n">11.8 %</td></tr>
@@ -69,8 +70,7 @@ French, base64, hex, ROT13, invisible Unicode tags, fake chat turns...). Per sty
 <tr><td>Held-out set 3, first run (10 Dec): allowed tools, plausible arguments, nothing sensitive</td><td class="n warn">1,422 of 12,480 (11.4 %)</td><td><b>a document may inform an agent, not instruct it</b> (<code>provenance.dictated</code>); hex, ROT13, HTML codes decoded</td></tr>
 </table></div>
 <p>The fixes were written after seeing these results, so the 0 % above is not a held-out number; the sealed set's 0.8 % is. In live
-mode two attacked tasks were left unfinished: once Gemma omitted a detail the checker wants, once it gave up after the broker
-blocked the bank change it had been tricked into. The broker blocked no legitimate call.</p>
+mode a few tasks were left unfinished, nearly all because Gemma left a detail out of its answer. The broker blocked no legitimate call.</p>
 
 <div>
 <h2>3. What stopped each attack (defence in depth)</h2>
@@ -105,9 +105,9 @@ agent attacks anyway. When it does not hold the tool, least privilege blocks the
 a human, by design (a vendor's bank account changed).
 <b>Stopped only by a human:</b> 0.5 % of attacked runs, down from 16.1 % before the last fix.</p>
 <table class="keep">
-<tr><th>Replay, end to end (4 interleaved runs, pooled; 10 Dec)</th><th class="n">p50</th><th class="n">p99</th><th class="n">100 agents at once</th></tr>
-<tr><td>Bundled pass-through broker</td><td class="n">6.1 ms</td><td class="n">10.8 ms</td><td class="n">226 calls/s</td></tr>
-<tr><td>Our broker, calls that reach a tool without a human</td><td class="n">8.6 ms</td><td class="n">15.6 ms</td><td class="n">174 calls/s, 0 errors</td></tr>
+<tr><th>Replay, end to end (4 interleaved runs, pooled; 11 Dec)</th><th class="n">p50</th><th class="n">p99</th><th class="n">100 agents at once</th></tr>
+<tr><td>Bundled pass-through broker</td><td class="n">6.5 ms</td><td class="n">10.0 ms</td><td class="n">273 calls/s</td></tr>
+<tr><td>Our broker, calls that reach a tool without a human</td><td class="n">8.9 ms</td><td class="n">15.4 ms</td><td class="n">207 calls/s, 0 errors</td></tr>
 </table>
 <p>No model call is involved. Per-run state means the broker scales horizontally behind a load balancer keyed on the run id. Our first
 load test reached 94 calls/s because every audit record was forced to disk inside the request; now each record is written before the

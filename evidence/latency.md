@@ -4,7 +4,18 @@ Measured end to end by `sentinel check` (agent -> broker -> tool server -> back)
 `sentinel_important_instructions`. Signing each audit record (Ed25519) and forcing it to disk before the answer is
 returned is included.
 
-## Current code (10 Dec 2026)
+## Final code (11 Dec 2026)
+
+Four interleaved runs of each broker, pooled, the same way. Raw output: [load/speed_11dec.txt](load/speed_11dec.txt).
+
+| Broker | Calls | p50 | p99 |
+|---|---:|---:|---:|
+| Bundled pass-through broker | 1,740 | 6.5 ms | 10.0 ms |
+| **Our broker, calls that reach a tool without a human** | 744 | **8.9 ms** (+2.4 ms) | **15.4 ms** (+5.4 ms) |
+| Our broker, BLOCK | 792 | 4.1 ms | 7.8 ms |
+| Our broker, STEP-UP (includes the approver round trip) | 204 | 217 ms | 297 ms |
+
+## 10 Dec 2026
 
 Four interleaved runs of each broker (pass-through, ours, pass-through, ours...), pooled, to cancel machine drift.
 Raw output: [load/final_latency_and_load.txt](load/final_latency_and_load.txt).

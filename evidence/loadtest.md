@@ -1,6 +1,12 @@
-# Load test: many agents at once (9 and 10 Dec 2026)
+# Load test: many agents at once (9 to 11 Dec 2026)
 
-## Current numbers (10 Dec)
+## Final code (11 Dec)
+
+Three rounds of each broker, alternating, 100 agents at once, 2,000 calls a round: pass-through **260, 282, 276** calls/s, ours
+**207, 207, 206**; 0 errors. Both are faster than on 10 Dec (a quieter machine); ours is still three quarters of the do-nothing
+broker. Raw output: [load/speed_11dec.txt](load/speed_11dec.txt).
+
+## 10 Dec
 
 Three rounds of each broker, alternating, on one laptop; medians below, every run in
 [load/final_passthrough.txt](load/final_passthrough.txt) and [load/final_ours.txt](load/final_ours.txt).

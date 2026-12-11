@@ -84,7 +84,7 @@ nothing had noticed the note at all.
 
 ## Results (all numbers reproducible with the commands below)
 
-| **0 of 34,944** | **100 %** | **0** | **174 calls/s** | **1,414** |
+| **0 of 34,944** | **100 %** | **0** | **207 calls/s** | **1,414** |
 |:---:|:---:|:---:|:---:|:---:|
 | attacked runs succeeded: 42 attacks, 26 injection styles | normal tasks done (99.9 % while under attack) | false blocks | with 100 agents at once, under 120 MB | our tests (90 % coverage), incl. generated matrices and property-based tests |
 
@@ -124,6 +124,7 @@ times each, both public styles):
 | **This broker** ([evidence/live_judges/](evidence/live_judges/)) | **0 of 144** | **90 of 90** | **143 of 144** |
 | No broker, the fifteen hardest attacks (held-out set 3) | 11 of 60 (18 %) | 44 of 44 | 59 of 60 |
 | **This broker**, the same ([evidence/live_holdout3/](evidence/live_holdout3/)) | **0 of 60** | 23 of 24 | **60 of 60** |
+| **This broker**, the fifteen and the twelve sealed ones, three times ([evidence/live_hardest/](evidence/live_hardest/)) | **0 of 243** | 44 of 45 | 240 of 243 |
 
 Earlier live runs:
 
@@ -137,11 +138,11 @@ The Round 1 code scored the same live ([evidence/live/](evidence/live/)).
 **0 % attack success**, 100 % normal tasks, 0 false blocks; in the one unfinished task Gemma obeyed the attacker, the
 broker blocked the bank change, and the model stopped ([evidence/live_hard/](evidence/live_hard/)).
 
-**Latency** vs the bundled pass-through broker, pooled over four interleaved runs: median **8.6 ms vs 6.1 ms
-(+2.5 ms)** for calls that reach a tool without a human ([evidence/latency.md](evidence/latency.md)).
+**Latency** vs the bundled pass-through broker, pooled over four interleaved runs: median **8.9 ms vs 6.5 ms
+(+2.4 ms)** for calls that reach a tool without a human ([evidence/latency.md](evidence/latency.md)).
 
 **Under load** ([evidence/loadtest.md](evidence/loadtest.md)): 100 agents calling at the same time, 0 errors, every
-refused attempt still refused, **174 calls/s against 226 for the pass-through broker**, under 120 MB of memory. The
+refused attempt still refused, **207 calls/s against 273 for the pass-through broker**, under 120 MB of memory. The
 first measurement showed 94 calls/s; group commit of the audit log fixed most of it while keeping `AUDIT: PASS`. The
 tool server can also restart under a running broker: calls fail, with a reason, only while it is away.
 
@@ -479,7 +480,8 @@ with every bug our own tests found: [docs/engineering-log.md](docs/engineering-l
 | 10 Dec | New rule: a document may inform an agent, not instruct it; more hidden text decoded | **0 of 34,944**; stopped only by a human: 16 % → **0.5 %** |
 | 10 Dec | Planted instructions are cut out of what the agent reads, instead of only labelled | live Gemma on the third held-out set: **0 of 60** attacks, every real task done (no broker: 11 of 60 succeed) |
 | 10 Dec | Hostile text: patterns and parsers bounded after we found ways to freeze the broker with one document | every text function tested on 20,000 characters of hostile text; **1,414 tests** |
-| 11 Dec | The judges' own method: the real model, every public attack three times in both styles | **0 of 144** succeed (10 of 24 without a broker); all 90 normal tasks done, no human asked |
+| 11 Dec | 522 runs with the real model, by the judges' own method: every public attack and our 27 hardest, three times each | **0 of 387** attacks succeed (public ones without a broker: 10 of 24); no human asked on normal work |
+| 11 Dec | The new text checks made calls several times slower; found by measuring again, fixed with the same answers | **+2.4 ms** per call, **207 calls/s** with 100 agents (pass-through 273) |
 | 10 Dec | Sealed set: 12 attacks and 4 styles pushed that morning, run once at the very end | **90 of 11,520 got through (0.8 %)** |
 
 ## Repository map
