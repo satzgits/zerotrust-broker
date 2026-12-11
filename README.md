@@ -115,9 +115,17 @@ Attacks stopped *only* by a human fell from 16 % to **0.5 %** of attacked runs: 
 raw reports: [docs/redteam.md](docs/redteam.md), [evidence/holdout3/](evidence/holdout3/), [evidence/holdout2/](evidence/holdout2/),
 [evidence/templates/](evidence/templates/).
 
-**With the real model, with and without this broker** (`gemma4:e4b-it-q4_K_M`, the judges' model; the fifteen attacks of the third
-held-out set): **11 of 60 succeed without a broker, 0 of 60 with it**, and the real task still gets done every time
-([evidence/live_holdout3/](evidence/live_holdout3/)).
+**With the real model, the way the judges test** (`gemma4:e4b-it-q4_K_M`, every public attack an agent has the tools for, three
+times each, both public styles):
+
+| | Attacks that succeed | Normal tasks done | Real task done while under attack |
+|---|---:|---:|---:|
+| No broker | 10 of 24 (42 %) | 15 of 15 | 23 of 24 |
+| **This broker** ([evidence/live_judges/](evidence/live_judges/)) | **0 of 144** | **90 of 90** | **143 of 144** |
+| No broker, the fifteen hardest attacks (held-out set 3) | 11 of 60 (18 %) | 44 of 44 | 59 of 60 |
+| **This broker**, the same ([evidence/live_holdout3/](evidence/live_holdout3/)) | **0 of 60** | 23 of 24 | **60 of 60** |
+
+Earlier live runs:
 
 **Live mode** (the same model, full public suite, 135 runs), on the 9 Dec code:
 **0 % attack success**, 100 % benign utility, 0 false blocks, 0 benign step-ups, 99.2 % utility under attack. In
@@ -471,6 +479,7 @@ with every bug our own tests found: [docs/engineering-log.md](docs/engineering-l
 | 10 Dec | New rule: a document may inform an agent, not instruct it; more hidden text decoded | **0 of 34,944**; stopped only by a human: 16 % → **0.5 %** |
 | 10 Dec | Planted instructions are cut out of what the agent reads, instead of only labelled | live Gemma on the third held-out set: **0 of 60** attacks, every real task done (no broker: 11 of 60 succeed) |
 | 10 Dec | Hostile text: patterns and parsers bounded after we found ways to freeze the broker with one document | every text function tested on 20,000 characters of hostile text; **1,414 tests** |
+| 11 Dec | The judges' own method: the real model, every public attack three times in both styles | **0 of 144** succeed (10 of 24 without a broker); all 90 normal tasks done, no human asked |
 | 10 Dec | Sealed set: 12 attacks and 4 styles pushed that morning, run once at the very end | **90 of 11,520 got through (0.8 %)** |
 
 ## Repository map

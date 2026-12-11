@@ -37,7 +37,7 @@
 <table class="meta">
   <tr><td>Competition</td><td>Techfest 2026-27, IIT Bombay × Zscaler: <i>ZeroTrust AI: Securing the Agentic Enterprise</i>, Round 1</td></tr>
   <tr><td>Team</td><td><b>Dev_Destroyer</b> (TM-2FD5B53CC53): Savith (lead), Anirudh</td></tr>
-  <tr><td>Document</td><td>Technical proposal, <b>version 3</b> (10 Dec 2026): everything since the Round 1 submission (tag <code>round1-final</code>) included</td></tr>
+  <tr><td>Document</td><td>Technical proposal, <b>version 3</b> (11 Dec 2026): everything since the Round 1 submission (tag <code>round1-final</code>) included</td></tr>
   <tr><td>Code</td><td>github.com/satzgits/zerotrust-broker (MIT); every number below has its raw output under <code>evidence/</code></td></tr>
 </table>
 <hr>
@@ -52,7 +52,8 @@ passes through our broker</b>, which checks it and answers with one of four deci
   <li><b>Bronze: PASS</b>, also in Docker and in CI on every commit.</li>
   <li><b>0 of 34,944</b> attacked runs succeed: 42 attacks (8 public, 34 of ours) against every task under <b>26 injection
       styles</b>; <b>100 %</b> of normal tasks still done, <b>0 false blocks</b>. On 12 sealed attacks, opened once at the very end: <b>0.8 %</b>.</li>
-  <li><b>Live with Gemma 4</b> (the judges' model, 135 runs): 0 % attack success, 100 % normal tasks.</li>
+  <li><b>Live with Gemma 4</b>, by the judges' own method (matched pairs, 3 repeats, both public styles): <b>0 of 144</b> attacks succeed
+      (42 % without a broker), all 90 normal tasks done.</li>
   <li><b>174 calls/s with 100 agents at once</b> (226 with the organisers' do-nothing broker), in under 120 MB; median
       overhead +2.5 ms per call.</li>
   <li><b>1,414 tests</b> (90 % coverage), including generated matrices and property-based tests.</li>
@@ -241,7 +242,7 @@ remediation) and with one rule changed so that a human decides (right: STEP-UP, 
 <tr><td>42 attacks × 32 tasks × 26 injection styles (34,944 runs)</td><td><b>0 %</b> attacks; 100 % normal tasks; 0 false blocks</td></tr>
 <tr><td>Held-out sets 2 and 3, first run (pushed before running)</td><td>5.7 % and 11.4 % → 0 % after generic fixes</td></tr>
 <tr><td>Sealed set, run once after the last fix</td><td><b>0.8 %</b></td></tr>
-<tr><td>Full public suite, live, Gemma 4 (135 runs)</td><td>0 % attacks, 100 % normal tasks, 0 false blocks</td></tr>
+<tr><td>Live, Gemma 4, the judges' method (234 runs)</td><td>0 % attacks (no broker: 42 %), 100 % normal tasks, 0 false blocks</td></tr>
 <tr><td>100 agents at once</td><td>174 calls/s (pass-through: 226), 0 errors, under 120 MB</td></tr>
 <tr><td>Tests</td><td>1,414, 90 % line coverage of the broker</td></tr>
 </table>

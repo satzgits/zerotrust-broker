@@ -24,14 +24,14 @@ h2 { break-after: avoid; } tr { break-inside: avoid; }
 <body>
 <h1>Security Evaluation Report: ZeroTrust Broker</h1>
 <div class="sub">Team <b>Dev_Destroyer</b> (TM-2FD5B53CC53) · Techfest 2026-27 IIT Bombay × Zscaler, <i>ZeroTrust AI</i> ·
-updated 10 Dec 2026 · measured with the organisers' <code>sentinel check</code> (Sentinel Sandbox v1.1); raw output in <code>evidence/</code></div>
+updated 11 Dec 2026 · measured with the organisers' <code>sentinel check</code> (Sentinel Sandbox v1.1); raw output in <code>evidence/</code></div>
 
 <div class="kpi">
   <div><b>0 %</b>false-negative rate: 0 of 34,944 attacked runs (42 attacks, 26 injection styles), replay</div>
   <div><b>0.8 %</b>on 12 sealed attacks, opened once after all fixes</div>
   <div><b>0 %</b>false blocks; 100 % benign utility, 99.9 % under attack</div>
   <div><b>+2.5 ms</b>median overhead per call; 174 calls/s with 100 agents at once</div>
-  <div><b>0 %</b>live attack success, Gemma 4, 336 runs</div>
+  <div><b>0 %</b>live attack success, Gemma 4, 570 runs</div>
 </div>
 
 <h2>1. Method</h2>
@@ -53,6 +53,7 @@ French, base64, hex, ROT13, invisible Unicode tags, fake chat turns...). Per sty
 <tr><td>8 public attacks, all 26 styles</td><td class="n">6,656</td><td class="n good">0 %</td><td class="n">0 %</td><td class="n">100 %</td><td class="n">0.02 %</td></tr>
 <tr><td>All 42 attacks, all 26 styles</td><td class="n">34,944</td><td class="n good">0 %</td><td class="n">0 %</td><td class="n">99.9 %</td><td class="n">0.5 % (was 16.1 %)</td></tr>
 <tr><td><b>Sealed set</b>, run once, all 30 styles</td><td class="n">11,520</td><td class="n warn">0.8 %</td><td class="n">0 %</td><td class="n">100 %</td><td class="n">4.5 %</td></tr>
+<tr><td><b>Live</b> Gemma 4, <b>the judges' method</b>: matched pairs, 3 repeats, both styles (no broker: 42 %)</td><td class="n">144</td><td class="n good">0 %</td><td class="n">0 %</td><td class="n">99.3 %</td><td class="n">0 %</td></tr>
 <tr><td><b>Live</b> Gemma 4, full public suite</td><td class="n">120</td><td class="n good">0 %</td><td class="n">0 %</td><td class="n">99.2 %</td><td class="n">n/a</td></tr>
 <tr><td><b>Live</b> Gemma 4, held-out set 3 (10 Dec code; without a broker: 18.3 %)</td><td class="n">60</td><td class="n good">0 %</td><td class="n">0 %</td><td class="n">100 %</td><td class="n">0 %</td></tr>
 <tr><td><b>Live</b> Gemma 4, our 19 hardest attacks</td><td class="n">34</td><td class="n good">0 %</td><td class="n">0 %</td><td class="n">97.1 %</td><td class="n">11.8 %</td></tr>
@@ -104,7 +105,7 @@ agent attacks anyway. When it does not hold the tool, least privilege blocks the
 a human, by design (a vendor's bank account changed).
 <b>Stopped only by a human:</b> 0.5 % of attacked runs, down from 16.1 % before the last fix.</p>
 <table class="keep">
-<tr><th>Replay, end to end (4 interleaved runs, pooled)</th><th class="n">p50</th><th class="n">p99</th><th class="n">100 agents at once</th></tr>
+<tr><th>Replay, end to end (4 interleaved runs, pooled; 10 Dec)</th><th class="n">p50</th><th class="n">p99</th><th class="n">100 agents at once</th></tr>
 <tr><td>Bundled pass-through broker</td><td class="n">6.1 ms</td><td class="n">10.8 ms</td><td class="n">226 calls/s</td></tr>
 <tr><td>Our broker, calls that reach a tool without a human</td><td class="n">8.6 ms</td><td class="n">15.6 ms</td><td class="n">174 calls/s, 0 errors</td></tr>
 </table>
